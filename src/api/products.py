@@ -12,6 +12,11 @@ def create_product(body: schemas.ProductCreate, svc: WmsService = Depends(get_se
     return svc.create_product(body.sku, body.description, body.unit)
 
 
+@router.get("", response_model=list[schemas.Product])
+def list_products(svc: WmsService = Depends(get_service)):
+    return svc.list_products()
+
+
 @router.get("/{id}", response_model=schemas.Product)
 def get_product(id: str, svc: WmsService = Depends(get_service)):
     return svc.get_product(id)

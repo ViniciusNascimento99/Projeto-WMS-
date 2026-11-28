@@ -3,9 +3,12 @@
 
 Carrega os dados do PostgreSQL para as entidades de domínio e sincroniza
 as alterações ao final da requisição.
+
+Os produtos são sincronizados temporariamente nas tabelas legada
+(public.products) e nova (wms.produto).
 """
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from src.domain.models import (
@@ -33,6 +36,7 @@ from src.infrastructure.models import (
     ShipmentModel,
     ShipmentOrderModel,
     StockBalanceModel,
+    WmsProductModel,
 )
 
 
@@ -43,6 +47,7 @@ class PostgresStore:
         self.session = session
 
         self.products = {}
+        self.product_company_ids = {}
         self.addresses = {}
         self.receipts = {}
         self.pickings = {}
@@ -55,12 +60,30 @@ class PostgresStore:
     def _load(self) -> None:
         """Carrega os registros existentes para as entidades de domínio."""
 
+        # Produtos legados.
         for model in self.session.scalars(select(ProductModel)):
             self.products[model.id] = Product(
                 id=model.id,
                 sku=model.sku,
                 description=model.description,
                 unit=model.unit,
+            )
+
+        # Produtos da nova estrutura WMS.
+        # Preserva o UUID e a empresa já associados ao produto.
+        for model in self.session.scalars(select(WmsProductModel)):
+            self.product_company_ids[str(model.id)] = str(
+                model.company_id
+            )
+
+            self.products.setdefault(
+                model.id,
+                Product(
+                    id=str(model.id),
+                    sku=model.sku,
+                    description=model.description,
+                    unit=model.unit,
+                ),
             )
 
         for model in self.session.scalars(select(AddressModel)):
@@ -144,6 +167,36 @@ class PostgresStore:
             )
 
     # ---------------------------------------------------------
+    # Empresa
+    # ---------------------------------------------------------
+
+    def _get_active_company_id(self) -> str:
+        """Retorna o ID da única empresa ativa cadastrada."""
+
+        company_ids = self.session.execute(
+            text(
+                """
+                SELECT id
+                FROM public.empresa
+                WHERE status = 'ATIVA'
+                """
+            )
+        ).scalars().all()
+
+        if not company_ids:
+            raise RuntimeError(
+                "Não existe empresa ativa cadastrada em public.empresa."
+            )
+
+        if len(company_ids) > 1:
+            raise RuntimeError(
+                "Existe mais de uma empresa ativa. "
+                "Não foi possível determinar a empresa do produto."
+            )
+
+        return str(company_ids[0])
+
+    # ---------------------------------------------------------
     # Produtos e endereços
     # ---------------------------------------------------------
 
@@ -180,13 +233,53 @@ class PostgresStore:
     def flush(self) -> None:
         """Sincroniza as entidades de domínio com as tabelas SQL."""
 
+        # Busca a empresa ativa somente quando existe produto
+        # que ainda não possui empresa associada na tabela WMS.
+        missing_company = any(
+            product.id not in self.product_company_ids
+            for product in self.products.values()
+        )
+
+        active_company_id = (
+            self._get_active_company_id()
+            if missing_company
+            else None
+        )
+
         for product in self.products.values():
+            # Mantém compatibilidade com a estrutura legada.
             self.session.merge(
                 ProductModel(
                     id=product.id,
                     sku=product.sku,
                     description=product.description,
                     unit=product.unit,
+                )
+            )
+
+            # Preserva a empresa existente ou utiliza a empresa ativa
+            # para os produtos que ainda não possuem associação.
+            company_id = self.product_company_ids.get(
+                product.id,
+                active_company_id,
+            )
+
+            if company_id is None:
+                raise RuntimeError(
+                    f"Não foi possível identificar a empresa "
+                    f"do produto {product.sku}."
+                )
+
+            # Grava o mesmo produto na nova estrutura WMS.
+            # Os demais campos operacionais utilizam os defaults
+            # definidos no próprio PostgreSQL.
+            self.session.merge(
+                WmsProductModel(
+                    id=product.id,
+                    sku=product.sku,
+                    description=product.description,
+                    unit=product.unit,
+                    company_id=company_id,
                 )
             )
 

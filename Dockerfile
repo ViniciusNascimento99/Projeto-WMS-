@@ -18,10 +18,11 @@ COPY src ./src
 # Configuração e arquivos de migração do Alembic
 COPY alembic.ini .
 COPY alembic ./alembic
+COPY migrations ./migrations
 
 # Usuário sem privilégios
 RUN useradd --create-home appuser \
-    && chown -R appuser:appuser /app/alembic
+    && chown -R appuser:appuser /app
 
 USER appuser
 

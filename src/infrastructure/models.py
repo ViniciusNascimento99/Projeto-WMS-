@@ -1,12 +1,26 @@
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.infrastructure.database import Base
 
 
 # ------------------------------------------------------------
-# PRODUTOS
+# PRODUTOS - TABELA LEGADA (PUBLIC)
 # ------------------------------------------------------------
 
 class ProductModel(Base):
@@ -18,6 +32,78 @@ class ProductModel(Base):
     )
     description: Mapped[str] = mapped_column(String(255), nullable=False)
     unit: Mapped[str] = mapped_column(String(30), nullable=False)
+
+
+# ------------------------------------------------------------
+# PRODUTOS - NOVA ESTRUTURA WMS
+# ------------------------------------------------------------
+
+class WmsProductModel(Base):
+    __tablename__ = "produto"
+    __table_args__ = (UniqueConstraint("empresa_id", "sku", name="uq_wms_produto_empresa_sku"), {"schema": "wms"})
+
+    id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True
+    )
+    sku: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(
+        "descricao", Text, nullable=False
+    )
+    unit: Mapped[str] = mapped_column(
+        "unidade", Text, nullable=False
+    )
+
+    company_id: Mapped[str] = mapped_column(
+        "empresa_id",
+        UUID(as_uuid=False),
+        nullable=False,
+    )
+
+    weight_kg: Mapped[Decimal | None] = mapped_column(
+        "peso_kg", Numeric(10, 3), nullable=True
+    )
+    volume_m3: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    controls_lot: Mapped[bool] = mapped_column(
+        "controla_lote",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+    )
+    controls_expiration: Mapped[bool] = mapped_column(
+        "controla_validade",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+    )
+    minimum_stock: Mapped[int] = mapped_column(
+        "estoque_minimo",
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+    )
+    maximum_stock: Mapped[int | None] = mapped_column(
+        "estoque_maximo", Integer, nullable=True
+    )
+    active: Mapped[bool] = mapped_column(
+        "ativo",
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        "criado_em",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        "atualizado_em",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
 
 
 # ------------------------------------------------------------

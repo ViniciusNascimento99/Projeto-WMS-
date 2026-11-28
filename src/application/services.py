@@ -131,6 +131,15 @@ class WmsService:
         self.store.save_product(product)
         return asdict(product)
 
+    def list_products(self) -> list[dict]:
+        """Retorna todos os produtos cadastrados."""
+        return [
+            asdict(product)
+            for product in sorted(
+                self.store.products.values(),
+                key=lambda item: (item.description.lower(), item.sku.lower()),
+            )
+        ]
     def get_product(self, product_id: str) -> dict:
         product = self.store.get_product(product_id)
 
