@@ -2,8 +2,10 @@
 __pycache__/
 *.py[cod]
 .env
+.env.docker
 .vscode/
 .pytest_cache/
 .coverage
 htmlcov/
-.env.docker
+wms_antigo.sql
+pgdata-backup.tar.gz

@@ -1,3 +1,4 @@
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,7 @@ from src.api.picking import router as picking_router
 from src.api.products import router as products_router
 from src.api.receipts import router as receipts_router
 from src.api.shipments import router as shipments_router
+
 from src.domain.errors import DomainError
 
 
@@ -37,14 +39,19 @@ app.add_middleware(
 async def domain_error_handler(request: Request, exc: DomainError):
     return JSONResponse(
         status_code=exc.status,
-        content={"code": exc.code, "message": exc.message},
+        content={
+            "code": exc.code,
+            "message": exc.message,
+        },
     )
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     first = exc.errors()[0]
-    where = ".".join(str(part) for part in first["loc"] if part != "body")
+    where = ".".join(
+        str(part) for part in first["loc"] if part != "body"
+    )
 
     return JSONResponse(
         status_code=422,
@@ -80,7 +87,10 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException):
 
 @app.get("/")
 def inicio():
-    return {"sistema": "SIG-Log WMS", "status": "online"}
+    return {
+        "sistema": "SIG-Log WMS",
+        "status": "online",
+    }
 
 
 @app.get("/health")
@@ -88,12 +98,17 @@ def verificar_saude():
     return {"status": "healthy"}
 
 
-# Login público: não exige JWT.
-app.include_router(auth_router, prefix="/api/v1")
+# Login público: não exige autenticação.
+app.include_router(
+    auth_router,
+    prefix="/api/v1",
+)
 
 
-# Rotas operacionais protegidas por autenticação JWT.
-for router in (
+# Todos os módulos operacionais aceitam as formas
+# de autenticação definidas em require_auth:
+# JWT ou API Key de integração.
+protected_routers = (
     products_router,
     addresses_router,
     receipts_router,
@@ -102,10 +117,12 @@ for router in (
     picking_router,
     packing_router,
     shipments_router,
-):
+)
+
+
+for router in protected_routers:
     app.include_router(
         router,
         prefix="/api/v1",
         dependencies=[Depends(require_auth)],
     )
-
