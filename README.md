@@ -3,24 +3,25 @@
 # SIG-Log WMS — Gestão de Estoque e Centro de Distribuição
 
 > **Squad 01** · Plataforma **SIG-Log** (Sistema de Informações Gerenciais de Logística Multimodal)  
-> Disciplina: Análise de Sistemas II
+> Disciplina: Análise de Sistemas II · Branch: `feature/docker`
 
 ---
 
 ## Sumário
 
-1. Sobre o projeto
-2. Problema e objetivo
-3. Escopo funcional
-4. Arquitetura do sistema
-5. Contrato da API
-6. Eventos e mensageria
-7. Tecnologias
-8. Banco de dados
-9. Estrutura do repositório
-10. Como executar
-11. Testes e status do projeto
-12. Equipe
+1. [Sobre o projeto](#1-sobre-o-projeto)
+2. [Problema e objetivo](#2-problema-e-objetivo)
+3. [Escopo funcional](#3-escopo-funcional)
+4. [Arquitetura do sistema](#4-arquitetura-do-sistema)
+5. [Contrato da API](#5-contrato-da-api)
+6. [Eventos e mensageria](#6-eventos-e-mensageria)
+7. [Tecnologias](#7-tecnologias)
+8. [Banco de dados](#8-banco-de-dados)
+9. [Docker e ambiente de execução](#9-docker-e-ambiente-de-execução)
+10. [Estrutura do repositório](#10-estrutura-do-repositório)
+11. [Como executar](#11-como-executar)
+12. [Testes e status do projeto](#12-testes-e-status-do-projeto)
+13. [Equipe](#13-equipe)
 
 ---
 
@@ -28,24 +29,26 @@
 
 O **SIG-Log WMS (Warehouse Management System)** é o módulo responsável por gerenciar o fluxo físico de mercadorias dentro dos Centros de Distribuição (CDs) de uma grande empresa logística nacional.
 
-Ele é um dos seis módulos da plataforma SIG-Log, que se integram por **APIs REST** e **mensageria (RabbitMQ)**:
+Ele é um dos seis módulos da plataforma **SIG-Log**, integrando-se de forma síncrona via **APIs REST** e assíncrona via **mensageria (RabbitMQ)**:
 
 | Módulo | Responsabilidade |
 |---|---|
-| **WMS & Estoque/CD** (este repositório) | Recebimento, armazenagem, picking, packing e expedição |
+| **WMS & Estoque/CD** *(este repositório)* | Recebimento, conferência, endereçamento, armazenagem, picking, packing e expedição |
 | Frota/Modais & Roteirização | Veículos, modais e rotas |
 | Rastreamento de Cargas & Telemetria IoT | Tracking e sensores |
 | Financeiro & Faturamento | Cobrança e faturamento |
 | RH/Jornada & Escalonamento | Jornada e escalas |
 | CRM/SAC & Portal do Cliente | Atendimento e portal do cliente |
 
-Cada Squad é responsável pelo seu domínio (*bounded context*). Os módulos se integram respeitando os contratos de API e o catálogo de eventos publicados.
+Cada Squad é responsável pelo seu domínio (*bounded context*), comunicando-se por meio de contratos de API definidos e catálogo de eventos publicados/consumidos.
+
+---
 
 ## 2. Problema e objetivo
 
-**Problema:** gerenciar o fluxo físico de mercadorias dentro dos Centros de Distribuição, desde o recebimento até a expedição.
+**Problema:** Gerenciar o fluxo físico de mercadorias dentro dos Centros de Distribuição, cobrindo desde a entrada e conferência até a separação, embalagem e expedição.
 
-**Objetivo:** controlar uma carga desde sua entrada no CD até sua saída, garantindo organização, rastreabilidade e controle das movimentações de estoque.
+**Objetivo:** Garantir organização, rastreabilidade, controle de saldo e histórico confiável das movimentações de estoque ao longo de todo o ciclo operacional da carga dentro do CD.
 
 ### Fluxo operacional
 
@@ -65,6 +68,8 @@ Packing (Embalagem)
 Expedição
 ```
 
+---
+
 ## 3. Escopo funcional
 
 **Principais entidades do domínio:**
@@ -75,111 +80,102 @@ Expedição
 
 | Código | Caso de uso |
 |---|---|
-| UC01 | Receber mercadoria |
-| UC02 | Conferir mercadoria |
-| UC03 | Criar endereço de armazenamento |
-| UC04 | Alocar produto |
-| UC05 | Consultar estoque |
-| UC06 | Gerar ordem de picking |
-| UC07 | Registrar separação |
-| UC08 | Embalar pedido |
-| UC09 | Expedir carga |
-| UC10 | Atualizar saldo de estoque |
+| `UC01` | Receber mercadoria |
+| `UC02` | Conferir mercadoria |
+| `UC03` | Criar endereço de armazenamento |
+| `UC04` | Alocar produto |
+| `UC05` | Consultar estoque |
+| `UC06` | Gerar ordem de picking |
+| `UC07` | Registrar separação |
+| `UC08` | Embalar pedido |
+| `UC09` | Expedir carga |
+| `UC10` | Atualizar saldo de estoque |
 
 ### Requisitos funcionais
 
 | Código | Descrição |
 |---|---|
-| RF01 | Cadastro de produtos |
-| RF02 | Cadastro de posições |
-| RF03 | Registro de recebimento |
-| RF04 | Atualização do estoque |
-| RF05 | Endereçamento |
-| RF06 | Picking |
-| RF07 | Packing |
-| RF08 | Expedição |
-| RF09 | Consulta de estoque |
-| RF10 | Histórico de movimentações |
+| `RF01` | Cadastro de produtos |
+| `RF02` | Cadastro de posições |
+| `RF03` | Registro de recebimento |
+| `RF04` | Atualização do estoque |
+| `RF05` | Endereçamento |
+| `RF06` | Picking |
+| `RF07` | Packing |
+| `RF08` | Expedição |
+| `RF09` | Consulta de estoque |
+| `RF10` | Histórico de movimentações |
+
+---
 
 ## 4. Arquitetura do sistema
 
-O sistema possui uma arquitetura modular, organizada em camadas e inspirada nos princípios de DDD (Domain-Driven Design).
+O sistema segue uma arquitetura modular em camadas, inspirada nos princípios de **DDD (Domain-Driven Design)** e separação clara de responsabilidades:
 
 ```text
 ┌──────────────────────────────────────┐
-│             FRONT-END                │
-│          HTML / CSS / JS             │
+│              FRONT-END               │
+│     HTML / CSS / JS + Nginx Proxy    │
 ├──────────────────────────────────────┤
-│               API                    │
-│          FastAPI / REST              │
+│                 API                  │
+│           FastAPI / REST             │
 ├──────────────────────────────────────┤
-│           APPLICATION                │
+│             APPLICATION              │
 │       Serviços e casos de uso        │
 ├──────────────────────────────────────┤
-│              DOMAIN                  │
-│       Entidades e regras de negócio  │
+│                DOMAIN                │
+│     Entidades e regras de negócio    │
 ├──────────────────────────────────────┤
-│          INFRASTRUCTURE              │
-│       PostgreSQL / RabbitMQ           │
+│            INFRASTRUCTURE            │
+│    PostgreSQL 18 / RabbitMQ 3.13     │
 └──────────────────────────────────────┘
 ```
 
-**Componentes da arquitetura:**
+- **Front-end:** Interface web em HTML, CSS e JavaScript servida via Nginx (com proxy reverso para a API).
+- **API:** Endpoints REST implementados em FastAPI com documentação interativa (Swagger/ReDoc) e autenticação JWT.
+- **Application:** Orquestração de casos de uso e serviços da aplicação.
+- **Domain:** Entidades, estados e regras de negócio do domínio WMS.
+- **Infrastructure:** Persistência relacional, migrações, mensageria e integrações externas.
+- **Persistência:** PostgreSQL 18 sob o padrão *Database-per-Service*, isolando os dados do WMS dos demais módulos.
+- **Integração síncrona:** REST API conforme [`openapi.yaml`](./openapi.yaml).
+- **Integração assíncrona:** Eventos via RabbitMQ conforme [`events.schema.json`](./events.schema.json), [`events.examples.json`](./events.examples.json) e [`rabbitmq-definitions.json`](./rabbitmq-definitions.json).
 
-- **Front-end:** interface web desenvolvida com HTML, CSS e JavaScript.
-- **API:** disponibiliza os endpoints REST utilizando FastAPI.
-- **Application:** organiza os serviços e operações da aplicação.
-- **Domain:** concentra as regras e entidades do negócio.
-- **Infrastructure:** responsável pelas integrações com banco de dados e serviços externos.
-
-**Persistência:** PostgreSQL 18, utilizando o padrão *Database-per-Service*, mantendo o banco de dados do WMS separado dos demais módulos da plataforma.
-
-**Integração síncrona:** APIs REST, conforme o contrato definido em [`openapi.yaml`](./openapi.yaml).
-
-**Integração assíncrona:** eventos publicados e consumidos por meio do RabbitMQ, conforme [`events.schema.json`](./events.schema.json) e [`rabbitmq-definitions.json`](./rabbitmq-definitions.json).
+---
 
 ## 5. Contrato da API
 
-A API é desenvolvida utilizando FastAPI e possui contrato OpenAPI 3.0.3, disponível em [`openapi.yaml`](./openapi.yaml).
+A API REST é desenvolvida em **FastAPI** com especificação **OpenAPI 3.0.3** em [`openapi.yaml`](./openapi.yaml).
 
 - **Base URL:** `http://localhost:8001/api/v1`
-- **Documentação Swagger:** `http://localhost:8001/docs`
-- **Documentação ReDoc:** `http://localhost:8001/redoc`
+- **Swagger UI:** `http://localhost:8001/docs`
+- **ReDoc:** `http://localhost:8001/redoc`
 - **Health Check:** `http://localhost:8001/health`
-- **Autenticação:** Bearer JWT.
+- **Autenticação:** Bearer JWT (`Authorization: Bearer SEU_TOKEN`)
 
-### Endpoints
+### Endpoints principais
 
 | Método | Endpoint | Descrição | Caso de uso / RF |
 |---|---|---|---|
-| POST | `/products` | Cadastrar produto | RF01 |
-| GET | `/products/{id}` | Consultar produto | — |
-| POST | `/addresses` | Criar endereço de armazenamento | UC03, RF02 |
-| POST | `/receipts` | Registrar recebimento | UC01, RF03 |
-| POST | `/receipts/{id}/conference` | Conferir mercadoria | UC02 |
-| POST | `/allocations` | Alocar produto | UC04, RF05 |
-| GET | `/inventory` | Consultar estoque | UC05, RF09 |
-| GET | `/inventory/{product_id}` | Consultar saldo por produto | — |
-| GET | `/inventory/{product_id}/movements` | Histórico de movimentações | RF10 |
-| POST | `/picking` | Gerar ordem de picking | UC06, RF06 |
-| POST | `/picking/{id}/pick` | Registrar separação | UC07 |
-| POST | `/packing` | Embalar pedido | UC08, RF07 |
-| POST | `/shipments` | Expedir carga | UC09, RF08 |
-| GET | `/shipments/{id}` | Consultar expedição | — |
+| `POST` | `/products` | Cadastrar produto | `RF01` |
+| `GET` | `/products/{id}` | Consultar produto | — |
+| `POST` | `/addresses` | Criar endereço de armazenamento | `UC03`, `RF02` |
+| `POST` | `/receipts` | Registrar recebimento | `UC01`, `RF03` |
+| `POST` | `/receipts/{id}/conference` | Conferir mercadoria | `UC02` |
+| `POST` | `/allocations` | Alocar produto | `UC04`, `RF05` |
+| `GET` | `/inventory` | Consultar estoque | `UC05`, `RF09` |
+| `GET` | `/inventory/{product_id}` | Consultar saldo por produto | — |
+| `GET` | `/inventory/{product_id}/movements` | Histórico de movimentações | `RF10` |
+| `POST` | `/picking` | Gerar ordem de picking | `UC06`, `RF06` |
+| `POST` | `/picking/{id}/pick` | Registrar separação | `UC07` |
+| `POST` | `/packing` | Embalar pedido | `UC08`, `RF07` |
+| `POST` | `/shipments` | Expedir carga | `UC09`, `RF08` |
+| `GET` | `/shipments/{id}` | Consultar expedição | — |
 
-### Autenticação
-
-As rotas operacionais exigem um token JWT válido enviado no cabeçalho HTTP:
-
-```http
-Authorization: Bearer SEU_TOKEN
-```
-
-A interface solicita um token válido para realizar as chamadas protegidas. O segredo `JWT_SECRET` deve permanecer no ambiente do servidor, nunca no código do navegador.
+> **Segurança:** Rotas operacionais protegidas exigem token JWT válido. Mantenha `JWT_SECRET` exclusivamente nas variáveis de ambiente do servidor (nunca no código cliente).
 
 ### Estados dos recursos
 
-| Recurso | Estados |
+| Recurso | Estados possíveis |
 |---|---|
 | Recebimento | `AGUARDANDO`, `EM_CONFERENCIA`, `CONFERIDA`, `COM_DIVERGENCIA`, `ARMAZENADA` |
 | Ordem de picking | `CRIADA`, `EM_SEPARACAO`, `SEPARADA`, `CANCELADA` |
@@ -187,25 +183,25 @@ A interface solicita um token válido para realizar as chamadas protegidas. O se
 | Expedição | `PLANEJADA`, `EXPEDIDA` |
 | Movimentação | `ENTRADA`, `SAIDA`, `AJUSTE` |
 
+---
+
 ## 6. Eventos e mensageria
 
-A comunicação entre os módulos da plataforma SIG-Log é realizada por meio do RabbitMQ.
-
-Os eventos seguem o padrão definido em [`events.schema.json`](./events.schema.json), utilizando JSON Schema 2020-12.
+A comunicação assíncrona entre os serviços do SIG-Log ocorre via **RabbitMQ**, validada por **JSON Schema 2020-12** em [`events.schema.json`](./events.schema.json) e exemplos em [`events.examples.json`](./events.examples.json).
 
 ### Eventos publicados pelo WMS
 
-| Evento | Routing key | Quando ocorre |
+| Evento | Routing key | Gatilho operacional |
 |---|---|---|
 | `MercadoriaRecebida` | `wms.mercadoria.recebida.v1` | Conferência concluída sem divergência |
-| `ProdutoArmazenado` | `wms.produto.armazenado.v1` | Produto alocado em um endereço |
+| `ProdutoArmazenado` | `wms.produto.armazenado.v1` | Produto alocado em endereço |
 | `EstoqueAtualizado` | `wms.estoque.atualizado.v1` | Saldo de estoque alterado |
-| `PickingCriado` | `wms.picking.criado.v1` | Ordem de picking gerada |
-| `PedidoSeparado` | `wms.pedido.separado.v1` | Itens do pedido separados |
+| `PickingCriado` | `wms.picking.criado.v1` | Ordem de picking criada |
+| `PedidoSeparado` | `wms.pedido.separado.v1` | Separação de itens registrada |
 | `PedidoEmbalado` | `wms.pedido.embalado.v1` | Embalagem concluída |
-| `CargaExpedida` | `wms.carga.expedida.v1` | Carga sai do CD |
+| `CargaExpedida` | `wms.carga.expedida.v1` | Carga expedida do CD |
 
-### Exemplo de evento
+### Exemplo de payload de evento
 
 ```json
 {
@@ -223,73 +219,65 @@ Os eventos seguem o padrão definido em [`events.schema.json`](./events.schema.j
 
 ### Topologia do RabbitMQ
 
-A configuração está definida em [`rabbitmq-definitions.json`](./rabbitmq-definitions.json).
+Definida em [`rabbitmq-definitions.json`](./rabbitmq-definitions.json), com exchange de saída **`siglog.wms.events`** (`topic`):
 
-**Exchange de saída:** `siglog.wms.events` (topic).
+- **Filas de saída (assinantes de outros módulos):**
+  - `tracking.wms.events` (*Tracking*): `MercadoriaRecebida`, `ProdutoArmazenado`, `CargaExpedida`
+  - `financeiro.wms.events` (*Financeiro*): `MercadoriaRecebida`, `EstoqueAtualizado`, `CargaExpedida`
+  - `crm.wms.events` (*CRM*): `PickingCriado`, `PedidoSeparado`, `PedidoEmbalado`, `CargaExpedida`
+  - `frota.wms.events` (*Frota*): `PedidoEmbalado`, `CargaExpedida`
+- **Filas de entrada (consumidas pelo WMS):**
+  - `wms.pedidos.inbox` ← *CRM* (`crm.pedido.criado.v1`)
+  - `wms.coletas.inbox` ← *Frota* (`frota.coleta.agendada.v1`)
+- **Tratamento de falhas:** Mensagens rejeitadas são direcionadas para *Dead Letter Queue* (`DLQ`).
 
-| Fila | Módulo | Eventos recebidos |
-|---|---|---|
-| `tracking.wms.events` | Tracking | MercadoriaRecebida, ProdutoArmazenado, CargaExpedida |
-| `financeiro.wms.events` | Financeiro | MercadoriaRecebida, EstoqueAtualizado, CargaExpedida |
-| `crm.wms.events` | CRM | PickingCriado, PedidoSeparado, PedidoEmbalado, CargaExpedida |
-| `frota.wms.events` | Frota | PedidoEmbalado, CargaExpedida |
-
-**Mensagens consumidas pelo WMS:**
-
-| Fila | Origem | Mensagem |
-|---|---|---|
-| `wms.pedidos.inbox` | CRM | `crm.pedido.criado.v1` |
-| `wms.coletas.inbox` | Frota | `frota.coleta.agendada.v1` |
-
-As mensagens rejeitadas são encaminhadas para o mecanismo de *Dead Letter Queue* (DLQ), permitindo o tratamento de falhas de processamento.
+---
 
 ## 7. Tecnologias
 
-| Área | Tecnologia | Utilização |
+| Área | Tecnologia | Finalidade no projeto |
 |---|---|---|
-| Linguagem | Python 3.12 | Desenvolvimento do back-end |
-| API | FastAPI | Construção dos serviços REST |
-| Servidor | Uvicorn | Execução da API |
-| Front-end | HTML, CSS e JavaScript | Interface web |
-| Servidor web | Nginx | Disponibilização da interface e proxy da API |
-| Banco de dados | PostgreSQL 18 | Persistência das informações |
-| Migrações | Alembic | Versionamento da estrutura do banco |
-| Autenticação | PyJWT | Tokens JWT |
-| Mensageria | RabbitMQ 3.13 | Comunicação entre módulos |
-| Containerização | Docker | Empacotamento dos serviços |
-| Orquestração | Docker Compose | Inicialização do ambiente |
-| Testes | Pytest | Testes automatizados |
+| Linguagem | Python 3.12 | Desenvolvimento do back-end e scripts |
+| API REST | FastAPI | Camada de endpoints, validação e docs OpenAPI |
+| Servidor ASGI | Uvicorn | Execução da aplicação FastAPI |
+| Front-end | HTML5, CSS3 e JavaScript | Interface operacional web |
+| Servidor web / Proxy | Nginx | Entrega do front-end e roteamento/proxy da API |
+| Banco relacional | PostgreSQL 18 | Persistência transacional (`postgres:18-alpine`) |
+| Migrações de schema | Alembic | Versionamento e evolução do banco de dados |
+| Autenticação | PyJWT | Geração e validação de tokens JWT |
+| Mensageria | RabbitMQ 3.13 | Broker de eventos e filas assíncronas |
+| Contêineres | Docker | Empacotamento da API e do front-end |
+| Orquestração | Docker Compose | Subida e configuração do ambiente (`docker-compose.yml` / `docker-compose.local.yml`) |
+| Testes | Pytest | Suíte de testes automatizados (`requirements-dev.txt`) |
+
+---
 
 ## 8. Banco de dados
 
-O projeto passou a contar com integração a um banco de dados relacional **PostgreSQL**, responsável por armazenar as informações operacionais do WMS.
+O WMS utiliza **PostgreSQL** com chaves primárias, estrangeiras, restrições de integridade e índices, além de suporte a ambiente local via Docker e banco remoto (ex.: Neon).
 
-A estrutura também possui exportações SQL associadas ao ambiente Neon/PostgreSQL e gerenciamento de alterações estruturais por meio de migrações.
+### Schemas
 
-### Organização dos schemas
-
-O banco está organizado em dois schemas principais:
-
-- **`wms`:** concentra as entidades relacionadas às operações logísticas, estoque e armazenagem.
-- **`public`:** utilizado pelos recursos de cadastro, empresas, usuários e autenticação da plataforma.
+- **`wms`:** Entidades do domínio logístico, estoque, endereçamento, recebimento e movimentações.
+- **`public`:** Recursos compartilhados de cadastro, empresas, usuários e autenticação da plataforma.
 
 ### Principais tabelas do schema `wms`
 
 | Tabela | Responsabilidade |
 |---|---|
 | `centro_distribuicao` | Cadastro dos Centros de Distribuição |
-| `zona` | Organização das áreas internas do CD |
+| `zona` | Áreas/setores internos do CD |
 | `endereco` | Posições físicas de armazenagem |
-| `produto` | Cadastro e características dos produtos |
+| `produto` | Catálogo e especificações de produtos |
 | `lote` | Controle de lotes e datas de validade |
 | `carga` | Registro das cargas recebidas |
-| `recebimento` | Controle dos recebimentos |
-| `recebimento_item` | Produtos e quantidades recebidas |
-| `alocacao` | Alocação dos produtos nos endereços |
-| `estoque` | Controle dos saldos disponíveis e reservados |
-| `movimentacao_estoque` | Histórico de entradas, saídas e ajustes |
+| `recebimento` | Controle de processos de recebimento |
+| `recebimento_item` | Itens e quantidades por recebimento |
+| `alocacao` | Alocação de itens em endereços |
+| `estoque` | Saldos disponíveis e reservados |
+| `movimentacao_estoque` | Auditoria de entradas, saídas e ajustes |
 
-### Relacionamento simplificado
+### Diagrama relacional simplificado
 
 ```text
 CENTRO_DISTRIBUICAO
@@ -309,265 +297,203 @@ CENTRO_DISTRIBUICAO
                                    └── ENDERECO
 
 MOVIMENTACAO_ESTOQUE
-       └── Registro das movimentações
+       └── Histórico de entradas, saídas e ajustes
 ```
 
-O banco utiliza recursos de integridade relacional, como chaves primárias, chaves estrangeiras, restrições e índices.
+### PostgreSQL local vs. remoto (Neon)
 
-### PostgreSQL local
+- **Local (Docker Compose):** Utiliza imagem `postgres:18-alpine` configurada por variáveis de ambiente:
+  ```env
+  POSTGRES_USER=wms
+  POSTGRES_PASSWORD=wms_dev
+  POSTGRES_DB=wms
+  ```
+- **Remoto / Exportações SQL:** O repositório mantém [`estrutura_neon.sql`](./estrutura_neon.sql) e [`estrutura_neon_atual.sql`](./estrutura_neon_atual.sql). Para apontar para um banco remoto, configure `DATABASE_URL` no ambiente.
 
-O PostgreSQL está configurado no Docker Compose utilizando a imagem `postgres:18-alpine`.
+### Migrações com Alembic
 
-As configurações de desenvolvimento são definidas por variáveis de ambiente:
-
-```env
-POSTGRES_USER=wms
-POSTGRES_PASSWORD=wms_dev
-POSTGRES_DB=wms
-```
-
-Esses valores são destinados exclusivamente ao ambiente local de desenvolvimento.
-
-### Neon / PostgreSQL remoto
-
-O projeto também possui arquivos SQL exportados da estrutura do banco:
-
-- [`estrutura_neon.sql`](./estrutura_neon.sql)
-- [`estrutura_neon_atual.sql`](./estrutura_neon_atual.sql)
-
-Esses arquivos permitem consultar e acompanhar a estrutura exportada do banco.
-
-Para utilizar uma instância PostgreSQL remota, a aplicação deve receber a variável `DATABASE_URL` com a string de conexão correspondente.
-
-### Versionamento com Alembic
-
-O projeto possui configuração do Alembic em [`alembic.ini`](./alembic.ini) e arquivos de migração na pasta [`migrations/`](./migrations/).
-
-Com as dependências de migração instaladas e o banco corretamente configurado, os comandos principais são:
+Configurado em [`alembic.ini`](./alembic.ini) com scripts em [`migrations/`](./migrations/):
 
 ```bash
 # Aplicar migrações pendentes
 alembic upgrade head
 
-# Consultar versão atual
+# Verificar revisão atual
 alembic current
 
-# Consultar histórico
+# Consultar histórico de revisões
 alembic history
 ```
 
-**Importante:** por segurança, as migrações para bancos remotos são bloqueadas por padrão. Para autorizá-las explicitamente, é necessário configurar:
+> **Proteção contra execução remota acidental:** Migrações em bancos remotos são bloqueadas por padrão. Para habilitar explicitamente, defina:
+> ```env
+> ALEMBIC_ALLOW_REMOTE=true
+> DATABASE_MIGRATION_URL=sua_url_de_conexao
+> ```
+> Faça backup e confira o destino antes de aplicar alterações em bases remotas.
 
-```env
-ALEMBIC_ALLOW_REMOTE=true
-DATABASE_MIGRATION_URL=sua_url_de_conexao
-```
+---
 
-Antes de executar migrações em ambientes remotos, confirme o banco de destino e mantenha um backup atualizado.
+## 9. Docker e ambiente de execução
 
-## 9. Estrutura do repositório
+O ambiente completo é orquestrado via Docker Compose (`docker-compose.yml` e override local `docker-compose.local.yml`), com build da API em [`Dockerfile`](./Dockerfile), do front-end em [`frontend/Dockerfile`](./frontend/Dockerfile) + [`frontend/nginx.conf`](./frontend/nginx.conf), e notas detalhadas em [`INTEGRACAO-DOCKER.md`](./INTEGRACAO-DOCKER.md).
 
-A organização atual do projeto segue a seguinte estrutura:
+Serviços provisionados:
+1. **API FastAPI** (`http://localhost:8001`)
+2. **Front-end via Nginx** (`http://localhost:8080`)
+3. **PostgreSQL 18** (`localhost:5432`)
+4. **RabbitMQ 3.13 + Management** (`http://localhost:15672`) e carga automática das definições de filas/exchanges (`rabbitmq-definitions.json`)
+
+---
+
+## 10. Estrutura do repositório
 
 ```text
 Projeto-WMS-/
 │
 ├── .github/
-│   └── workflows/                 # Automações do GitHub Actions
+│   └── workflows/                 # Pipelines e automações do GitHub Actions
 │
-├── docs/                          # Documentação complementar
+├── docs/                          # Documentação complementar do projeto
 │
 ├── frontend/
-│   ├── Dockerfile                 # Construção do front-end
-│   └── nginx.conf                 # Configuração do Nginx
+│   ├── Dockerfile                 # Build da imagem do front-end
+│   └── nginx.conf                 # Configuração do Nginx e proxy da API
 │
-├── migrations/                    # Migrações do banco de dados
+├── migrations/                    # Scripts de migração do Alembic
 │
 ├── src/
-│   ├── api/                       # Rotas e controladores
-│   ├── application/               # Serviços e casos de uso
-│   ├── config/                    # Configurações e segurança
-│   ├── domain/                    # Regras e entidades do domínio
-│   └── infrastructure/            # Integrações e infraestrutura
+│   ├── api/                       # Rotas, schemas HTTP e controladores
+│   ├── application/               # Casos de uso e serviços de aplicação
+│   ├── config/                    # Configurações de ambiente e segurança (JWT)
+│   ├── domain/                    # Entidades, enums de estado e regras de negócio
+│   └── infrastructure/            # Repositórios, persistência (PostgreSQL) e mensageria
 │
-├── tests/                         # Testes automatizados
+├── tests/                         # Testes automatizados (Pytest)
 │
-├── .env.example                   # Variáveis de ambiente
-├── Dockerfile                     # Imagem da API
-├── docker-compose.yml             # Orquestração dos serviços
-├── docker-compose.local.yml       # Configuração complementar
+├── .env.example                   # Modelo de variáveis de ambiente
+├── Dockerfile                     # Build da imagem da API FastAPI
+├── docker-compose.yml             # Orquestração principal dos serviços
+├── docker-compose.local.yml       # Sobrescritas para desenvolvimento local
 ├── alembic.ini                    # Configuração do Alembic
-├── criar_admin.py                 # Script auxiliar administrativo
-├── estrutura_neon.sql             # Exportação SQL
-├── estrutura_neon_atual.sql       # Exportação SQL atualizada
-├── events.examples.json           # Exemplos de eventos
-├── events.schema.json             # Schema dos eventos
-├── INTEGRACAO-DOCKER.md           # Integração do front-end
-├── main.py                        # Inicialização da API
-├── openapi.yaml                   # Contrato da API
-├── rabbitmq-definitions.json      # Configuração do RabbitMQ
-├── requirements.txt               # Dependências principais
-├── requirements-dev.txt           # Dependências de desenvolvimento
+├── criar_admin.py                 # Script auxiliar para criação de usuário admin
+├── estrutura_neon.sql             # Dump/estrutura SQL inicial
+├── estrutura_neon_atual.sql       # Dump/estrutura SQL atualizada
+├── events.examples.json           # Exemplos de payloads de eventos
+├── events.schema.json             # JSON Schema (2020-12) dos eventos
+├── INTEGRACAO-DOCKER.md           # Guia de integração Docker / front-end
+├── main.py                        # Entrypoint da aplicação FastAPI
+├── openapi.yaml                   # Especificação OpenAPI 3.0.3
+├── rabbitmq-definitions.json      # Definições de exchanges, filas, bindings e DLQ
+├── requirements.txt               # Dependências de produção/execução
+├── requirements-dev.txt           # Dependências de desenvolvimento e testes
 └── README.md                      # Documentação principal
 ```
 
-## 10. Como executar
+---
+
+## 11. Como executar
 
 ### Pré-requisitos
 
-- Git;
-- Python 3.12;
-- Docker Desktop;
-- Docker Compose;
-- Navegador atualizado.
+- Git
+- Python 3.12
+- Docker Desktop e Docker Compose
+- Navegador web atualizado
 
 ### 1. Clonar o repositório
 
 ```bash
 git clone https://github.com/ViniciusNascimento99/Projeto-WMS-.git
-
 cd Projeto-WMS-
 ```
 
-### 2. Configurar as variáveis de ambiente
-
-Copie o arquivo `.env.example` e crie seu próprio `.env`.
-
-**Linux / macOS:**
+### 2. Configurar variáveis de ambiente
 
 ```bash
+# Linux / macOS
 cp .env.example .env
-```
 
-**Windows PowerShell:**
-
-```powershell
+# Windows PowerShell
 Copy-Item .env.example .env
 ```
 
-O arquivo `.env.example` contém as configurações básicas do PostgreSQL e RabbitMQ.
+Defina um `JWT_SECRET` forte no seu `.env` e **nunca** versione credenciais ou arquivos `.env` no GitHub.
 
-Defina também um segredo JWT forte no ambiente:
-
-```env
-JWT_SECRET=sua_chave_secreta_de_desenvolvimento
-```
-
-Não compartilhe o arquivo `.env` nem publique credenciais no GitHub.
-
-### 3. Validar o Docker Compose
+### 3. Validar e subir os serviços com Docker Compose
 
 ```bash
+# Validar sintaxe/configuração do compose
 docker compose config --quiet
-```
 
-### 4. Construir e iniciar os serviços
-
-```bash
+# Buildar imagens e iniciar os contêineres em segundo plano
 docker compose up -d --build
 ```
 
-O ambiente inicializa os seguintes serviços:
-
-- API FastAPI;
-- Front-end;
-- PostgreSQL;
-- RabbitMQ;
-- Configuração automática das filas e exchanges do RabbitMQ.
-
-### 5. Verificar os serviços
+### 4. Acompanhar status e logs
 
 ```bash
 docker compose ps
-```
-
-Para acompanhar os registros de execução:
-
-```bash
 docker compose logs -f
 ```
 
-### 6. Acessar o sistema
+### 5. Endereços de acesso
 
-| Serviço | Endereço |
+| Serviço | URL / Endereço |
 |---|---|
-| Front-end | http://localhost:8080 |
-| API | http://localhost:8001 |
-| Swagger | http://localhost:8001/docs |
-| ReDoc | http://localhost:8001/redoc |
-| Health Check | http://localhost:8001/health |
-| RabbitMQ Management | http://localhost:15672 |
-| PostgreSQL | localhost:5432 |
+| Front-end (Web) | `http://localhost:8080` |
+| API REST | `http://localhost:8001` |
+| Swagger UI | `http://localhost:8001/docs` |
+| ReDoc | `http://localhost:8001/redoc` |
+| Health Check | `http://localhost:8001/health` |
+| RabbitMQ Management | `http://localhost:15672` |
+| PostgreSQL | `localhost:5432` |
 
-### Comandos adicionais
+### Comandos úteis do ciclo Docker
 
 ```bash
-# Parar os serviços
-docker compose down
-
-# Reiniciar os serviços
-docker compose restart
-
-# Reconstruir as imagens
-docker compose up -d --build
-
-# Visualizar logs da API
-docker compose logs -f api
-
-# Remover serviços e volumes
-docker compose down -v
+docker compose down              # Parar e remover contêineres
+docker compose restart           # Reiniciar serviços
+docker compose up -d --build     # Reconstruir imagens e subir
+docker compose logs -f api       # Acompanhar logs apenas da API
+docker compose down -v           # ATENÇÃO: remove volumes e apaga dados locais do BD/RabbitMQ
 ```
 
-**Atenção:** o comando `docker compose down -v` remove os volumes persistentes e pode apagar os dados armazenados localmente no PostgreSQL e RabbitMQ.
+---
 
-## 11. Testes e status do projeto
+## 12. Testes e status do projeto
 
-### Testes
-
-O projeto possui configuração para execução de testes automatizados com Pytest.
-
-As dependências de desenvolvimento estão listadas em `requirements-dev.txt`.
-
-Para instalá-las:
+### Executando os testes automatizados
 
 ```bash
 pip install -r requirements-dev.txt
-```
-
-Para executar os testes:
-
-```bash
 pytest
 ```
 
-### Status do projeto
+### Status atual
 
-- [x] Contrato da API (`openapi.yaml`)
-- [x] Implementação da API com FastAPI
-- [x] Organização modular em `src/`
-- [x] Interface web com HTML, CSS e JavaScript
-- [x] Integração do front-end com a API
-- [x] Configuração Docker e Docker Compose
-- [x] Integração com PostgreSQL
-- [x] Estrutura de banco de dados para o domínio WMS
-- [x] Exportações SQL do banco de dados
-- [x] Configuração de migrações com Alembic
-- [x] Configuração de autenticação JWT
-- [x] Schema e exemplos de eventos
-- [x] Topologia do RabbitMQ
-- [x] Configuração de testes com Pytest
-- [x] Documentação de integração do Docker
-- [ ] Ampliação dos testes automatizados
-- [ ] Evolução da integração entre todos os módulos SIG-Log
+- [x] Contrato OpenAPI (`openapi.yaml`) e API REST em FastAPI
+- [x] Arquitetura em camadas/DDD em `src/`
+- [x] Front-end web (HTML/CSS/JS) integrado à API via Nginx
+- [x] Ambiente containerizado com Docker e Docker Compose (`INTEGRACAO-DOCKER.md`)
+- [x] Integração com PostgreSQL 18, schemas (`wms` / `public`) e dumps SQL (`estrutura_neon*.sql`)
+- [x] Versionamento de schema com Alembic (`alembic.ini` e `migrations/`)
+- [x] Autenticação JWT e script auxiliar (`criar_admin.py`)
+- [x] Mensageria com RabbitMQ 3.13, `events.schema.json`, `events.examples.json` e `rabbitmq-definitions.json`
+- [x] Base de testes automatizados com Pytest
+- [ ] Ampliação da cobertura de testes automatizados
+- [ ] Integração ponta a ponta com todos os demais módulos SIG-Log
 - [ ] Ampliação da observabilidade
 - [ ] Relatório ATAM
-- [ ] Release v1.0.0
+- [ ] Release `v1.0.0`
 
-## 12. Equipe
+---
+
+## 13. Equipe
 
 Repositório: [@ViniciusNascimento99](https://github.com/ViniciusNascimento99)
 
-| Nome |
+| Integrante |
 |---|
 | Vinicius Taiguara |
 | José Victor |
@@ -575,4 +501,4 @@ Repositório: [@ViniciusNascimento99](https://github.com/ViniciusNascimento99)
 
 ---
 
-Projeto acadêmico da disciplina de **Análise de Sistemas II**.
+Projeto acadêmico desenvolvido na disciplina de **Análise de Sistemas II**.
