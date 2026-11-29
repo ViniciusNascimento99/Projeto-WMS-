@@ -1,4 +1,6 @@
+
 import os
+import hmac
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -15,6 +17,31 @@ bearer_scheme = HTTPBearer(
 def require_auth(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credencial de autenticação ausente",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = credentials.credentials
+
+    # Autenticação de integração por API Key.
+    integration_key = os.getenv("INTEGRATION_API_KEY", "")
+    integration_empresa_id = os.getenv("INTEGRATION_EMPRESA_ID", "")
+
+    if (
+        integration_key
+        and integration_empresa_id
+        and hmac.compare_digest(token, integration_key)
+    ):
+        return {
+            "auth_type": "integration_api_key",
+            "sub": "integration",
+            "empresa_id": integration_empresa_id,
+        }
+
+    # Autenticação normal por JWT.
     secret = os.getenv("JWT_SECRET")
 
     if not secret:
@@ -23,16 +50,9 @@ def require_auth(
             detail="Autenticação não configurada",
         )
 
-    if credentials is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token de autenticação ausente",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
     try:
         payload = jwt.decode(
-            credentials.credentials,
+            token,
             secret,
             algorithms=["HS256"],
             options={"require": ["exp", "sub", "empresa_id"]},
@@ -47,11 +67,12 @@ def require_auth(
         ):
             raise jwt.InvalidTokenError("Identificador de empresa inválido")
 
+        payload["auth_type"] = "jwt"
         return payload
 
     except jwt.InvalidTokenError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido ou expirado",
+            detail="Token ou API Key inválido",
             headers={"WWW-Authenticate": "Bearer"},
         )
