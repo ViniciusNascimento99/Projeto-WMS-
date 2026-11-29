@@ -93,6 +93,17 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '409':
           $ref: '#/components/responses/Conflict'
+    get:
+      summary: Listar produtos
+      responses:
+        '200':
+          description: Lista de produtos da empresa
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
   /products/{id}:
     get:
       summary: Consultar produto

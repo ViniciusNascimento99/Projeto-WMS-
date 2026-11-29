@@ -6,8 +6,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.config.security import require_auth
 
-from src.api.addresses import router as addresses_router
 from src.api.auth import router as auth_router
+from src.api.addresses import router as addresses_router
 from src.api.allocations import router as allocations_router
 from src.api.inventory import router as inventory_router
 from src.api.packing import router as packing_router
@@ -23,6 +23,7 @@ app = FastAPI(
     description="API de Gestão de Estoque e Centro de Distribuição",
     version="1.0.0",
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -44,6 +45,7 @@ async def domain_error_handler(request: Request, exc: DomainError):
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     first = exc.errors()[0]
     where = ".".join(str(part) for part in first["loc"] if part != "body")
+
     return JSONResponse(
         status_code=422,
         content={
@@ -86,7 +88,11 @@ def verificar_saude():
     return {"status": "healthy"}
 
 
-# Rotas da API versão 1 protegidas por autenticação JWT
+# Login público: não exige JWT.
+app.include_router(auth_router, prefix="/api/v1")
+
+
+# Rotas operacionais protegidas por autenticação JWT.
 for router in (
     products_router,
     addresses_router,
@@ -103,6 +109,3 @@ for router in (
         dependencies=[Depends(require_auth)],
     )
 
-
-# Login público (emite o JWT usado pelas rotas acima)
-app.include_router(auth_router, prefix="/api/v1")

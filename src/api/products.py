@@ -22,6 +22,14 @@ def create_product(
     )
 
 
+@router.get("", response_model=list[schemas.Product])
+def list_products(
+    context: RequestContext = Depends(get_request_context),
+    svc: WmsService = Depends(get_service),
+):
+    return svc.list_products(context.empresa_id)
+
+
 @router.get("/{id}", response_model=schemas.Product)
 def get_product(
     id: str,

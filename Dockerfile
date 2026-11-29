@@ -1,3 +1,4 @@
+
 # Imagem da API do SIG-Log WMS
 FROM python:3.12-slim
 
@@ -6,18 +7,25 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# 1) dependências primeiro: o Docker reaproveita esta camada se o requirements.txt não mudar
+# Dependências
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 2) código da aplicação
+# Código da aplicação
 COPY main.py .
 COPY src ./src
 COPY alembic.ini .
 COPY migrations ./migrations
 
-# usuário sem privilégios (boa prática de segurança)
-RUN useradd --create-home appuser
+# Configuração e arquivos de migração do Alembic
+COPY alembic.ini .
+COPY alembic ./alembic
+COPY migrations ./migrations
+
+# Usuário sem privilégios
+RUN useradd --create-home appuser \
+    && chown -R appuser:appuser /app
+
 USER appuser
 
 EXPOSE 8000
