@@ -6,4 +6,6 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
-.env.docker
+.env.dockerwms_antigo.sql
+pgdata-backup.tar.gz
+.env
