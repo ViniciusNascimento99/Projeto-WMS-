@@ -1,51 +1,52 @@
 # SIG-Log WMS — Gestão de Estoque e Centro de Distribuição
 
-> **Squad 01** · Plataforma SIG-Log (Sistema de Informações Gerenciais de Logística Multimodal)  
-> **Disciplina:** Análise de Sistemas II
+> **Squad 01** · Plataforma **SIG-Log** (Sistema de Informações Gerenciais de Logística Multimodal)  
+> Disciplina: Análise de Sistemas II
 
 ## Sumário
 
 1. [Sobre o projeto](#1-sobre-o-projeto)
 2. [Problema e objetivo](#2-problema-e-objetivo)
-3. [Funcionalidades do sistema](#3-funcionalidades-do-sistema)
+3. [Escopo funcional](#3-escopo-funcional)
 4. [Arquitetura da aplicação](#4-arquitetura-da-aplicação)
-5. [Banco de dados](#5-banco-de-dados)
-6. [API e comunicação](#6-api-e-comunicação)
-7. [Mensageria e eventos](#7-mensageria-e-eventos)
-8. [Tecnologias utilizadas](#8-tecnologias-utilizadas)
-9. [Estrutura do repositório](#9-estrutura-do-repositório)
-10. [Como executar o projeto](#10-como-executar-o-projeto)
-11. [Testes e validações](#11-testes-e-validações)
-12. [Roadmap](#12-roadmap)
+5. [Contrato e endpoints da API](#5-contrato-e-endpoints-da-api)
+6. [Banco de dados e persistência](#6-banco-de-dados-e-persistência)
+7. [Eventos e mensageria](#7-eventos-e-mensageria)
+8. [Frontend](#8-frontend)
+9. [Tecnologias utilizadas](#9-tecnologias-utilizadas)
+10. [Estrutura do repositório](#10-estrutura-do-repositório)
+11. [Como executar](#11-como-executar)
+12. [Testes e integração contínua](#12-testes-e-integração-contínua)
+13. [Status e roadmap](#13-status-e-roadmap)
 
 ---
 
 ## 1. Sobre o projeto
 
-O **SIG-Log WMS** é um sistema de gerenciamento de armazéns (Warehouse Management System) desenvolvido para controlar e organizar as operações logísticas realizadas dentro de Centros de Distribuição (CDs).
+O **SIG-Log WMS** é o módulo responsável pelo gerenciamento do fluxo físico de mercadorias dentro dos Centros de Distribuição (CDs) de uma empresa logística.
 
 O sistema faz parte da plataforma SIG-Log, composta por seis módulos independentes que se comunicam por meio de APIs REST e mensageria.
 
 | Módulo | Responsabilidade |
 |---|---|
-| WMS & Estoque/CD | Recebimento, armazenagem, controle de estoque e expedição |
+| WMS & Estoque/CD (este repositório) | Recebimento, armazenagem, estoque, picking, packing e expedição |
 | Frota/Modais & Roteirização | Gerenciamento de veículos, modais e rotas |
-| Rastreamento de Cargas | Rastreamento e telemetria IoT |
+| Rastreamento de Cargas & Telemetria IoT | Rastreamento e monitoramento de cargas |
 | Financeiro & Faturamento | Cobranças e operações financeiras |
-| RH/Jornada | Controle de jornadas e escalas |
-| CRM/SAC | Atendimento e relacionamento com clientes |
+| RH/Jornada & Escalonamento | Controle de jornadas e escalas |
+| CRM/SAC & Portal do Cliente | Atendimento e relacionamento com clientes |
 
-Este repositório é responsável pelo módulo WMS, concentrando as operações relacionadas ao armazenamento e à movimentação de mercadorias.
+Cada módulo possui seu próprio domínio e responsabilidade (*Bounded Context*), permitindo a integração entre os serviços sem comprometer sua independência.
 
-Cada módulo possui seu próprio domínio e responsabilidade, permitindo integração sem comprometer a independência dos serviços.
+Este repositório concentra o desenvolvimento do módulo WMS, responsável por controlar as operações de armazenamento e movimentação de mercadorias.
 
 ## 2. Problema e objetivo
 
-O gerenciamento de mercadorias em grandes Centros de Distribuição exige controle preciso sobre entradas, armazenamento, movimentações e saídas de produtos.
+O gerenciamento de mercadorias em grandes Centros de Distribuição exige controle preciso sobre entradas, armazenamento, movimentações internas e saídas de produtos.
 
 A ausência de um sistema centralizado pode ocasionar divergências de estoque, dificuldades de rastreabilidade, falhas operacionais e atrasos nos processos logísticos.
 
-O SIG-Log WMS foi desenvolvido para solucionar esses problemas, oferecendo uma estrutura centralizada para controlar o fluxo de mercadorias.
+O objetivo do SIG-Log WMS é centralizar essas operações, permitindo acompanhar o fluxo de mercadorias desde seu recebimento até sua expedição.
 
 ### Fluxo operacional
 
@@ -65,265 +66,332 @@ Armazenagem
 Controle de Estoque
     |
     v
-Separação (Picking)
+Picking (Separação)
     |
     v
-Embalagem (Packing)
+Packing (Embalagem)
     |
     v
 Expedição
 ```
 
-## 3. Funcionalidades do sistema
+## 3. Escopo funcional
 
-O sistema reúne funcionalidades para gerenciamento dos produtos, usuários, estoque e operações logísticas.
+O sistema contempla funcionalidades para gerenciamento de produtos, recebimento de mercadorias, controle de estoque e operações logísticas.
 
 ### 3.1. Gerenciamento de produtos
 
 - Cadastro de produtos.
+- Identificação por SKU.
 - Consulta de produtos cadastrados.
-- Atualização de informações.
-- Controle de identificação por SKU.
-- Controle de unidades de medida.
-- Gerenciamento da situação dos produtos.
+- Controle de descrição e unidade de medida.
+- Verificação de duplicidade de SKU.
+- Associação dos produtos à empresa responsável.
 
-### 3.2. Gerenciamento de estoque
+### 3.2. Recebimento e conferência
 
-- Consulta dos produtos disponíveis.
-- Controle de quantidades armazenadas.
-- Consulta de saldos por localização.
-- Registro de entradas e saídas.
-- Controle de lotes de produtos.
+- Registro de recebimento de mercadorias.
+- Identificação da carga e nota fiscal.
+- Registro dos produtos e quantidades esperadas.
+- Conferência das quantidades recebidas.
+- Identificação de divergências.
+- Atualização do estoque após conferência sem divergências.
+
+### 3.3. Armazenagem e endereçamento
+
+- Criação de endereços de armazenamento.
+- Identificação por código de localização.
+- Organização por corredor, prateleira e nível.
+- Definição de capacidade.
+- Alocação de produtos em endereços.
+- Atualização dos saldos de estoque.
+
+### 3.4. Controle de estoque
+
+- Consulta geral do estoque.
+- Consulta por endereço.
+- Consulta de saldo por produto.
+- Paginação dos resultados.
 - Histórico de movimentações.
-- Rastreabilidade das operações realizadas.
+- Registro de entradas, saídas e ajustes.
 
-### 3.3. Recebimento de mercadorias
+### 3.5. Picking (separação)
 
-Responsável pelo registro de entrada de produtos no Centro de Distribuição.
+- Criação de ordens de picking.
+- Identificação dos pedidos.
+- Reserva de quantidades disponíveis.
+- Distribuição dos produtos conforme os endereços.
+- Registro da separação dos itens.
+- Controle do estado da ordem de separação.
 
-- Registro de recebimentos.
-- Identificação dos produtos recebidos.
-- Controle de quantidades.
-- Registro de documentos de referência.
-- Geração de registros de entrada no estoque.
+### 3.6. Packing (embalagem)
 
-### 3.4. Armazenagem e endereçamento
+- Criação de ordens de embalagem.
+- Identificação do pedido.
+- Registro da quantidade de volumes.
+- Controle do status da embalagem.
 
-Permite organizar os produtos dentro do Centro de Distribuição.
+### 3.7. Expedição
 
-- Gerenciamento de localizações.
-- Identificação dos endereços de armazenamento.
-- Alocação de produtos.
-- Controle de localização dos itens.
-- Consulta de produtos armazenados.
+- Registro de expedição de cargas.
+- Associação dos pedidos à carga.
+- Identificação do destino.
+- Consulta de expedições registradas.
+- Controle do status da expedição.
 
-### 3.5. Movimentações e expedição
+### 3.8. Autenticação e gerenciamento de acesso
 
-Responsável pelo controle das movimentações internas e saídas de mercadorias.
-
-- Transferência de produtos entre localizações.
-- Registro de movimentações.
-- Controle de saídas.
-- Atualização dos saldos.
-- Histórico das operações realizadas.
-- Aplicação da regra FIFO no consumo dos lotes.
-
-### 3.6. Autenticação e gerenciamento de usuários
-
-- Autenticação de usuários.
-- Controle de acesso por JWT.
-- Gerenciamento de usuários.
-- Controle de perfis e permissões.
-- Ativação e desativação de usuários.
-- Proteção das operações conforme o nível de acesso.
-
-### 3.7. Auditoria
-
-O sistema possui mecanismos de registro das operações administrativas e alterações realizadas, permitindo maior rastreabilidade e controle das atividades.
-
----
+- Cadastro inicial de empresa e administrador.
+- Autenticação por e-mail e senha.
+- Geração e validação de tokens JWT.
+- Verificação do status da empresa e do usuário.
+- Autenticação de integrações por API Key.
+- Associação das operações ao contexto da empresa.
 
 ## 4. Arquitetura da aplicação
 
-O projeto utiliza uma arquitetura organizada em camadas, separando responsabilidades entre apresentação, aplicação, domínio e infraestrutura.
+O projeto utiliza uma arquitetura organizada em camadas, separando as responsabilidades da aplicação.
 
-Essa organização facilita a manutenção, evolução e integração dos componentes.
+A estrutura segue conceitos de Domain-Driven Design (DDD), organizando regras de negócio, casos de uso, interfaces e infraestrutura.
 
-### 4.1. Camadas da aplicação
+### 4.1. Organização em camadas
 
 ```text
-+--------------------------------------+
-|           FRONTEND                   |
-|       HTML / CSS / JavaScript        |
-+------------------+-------------------+
-                   |
-                   v
-+--------------------------------------+
-|              API                     |
-|             FastAPI                  |
-+------------------+-------------------+
-                   |
-                   v
-+--------------------------------------+
-|          APPLICATION                 |
-|       Regras de aplicação            |
-+------------------+-------------------+
-                   |
-                   v
-+--------------------------------------+
-|             DOMAIN                   |
-|       Entidades e regras             |
-+------------------+-------------------+
-                   |
-                   v
-+--------------------------------------+
-|          INFRASTRUCTURE              |
-| PostgreSQL / RabbitMQ / Integrações  |
-+--------------------------------------+
++------------------------------------------+
+|                API LAYER                 |
+|         FastAPI / REST / Controllers     |
++------------------------------------------+
+                     |
+                     v
++------------------------------------------+
+|            APPLICATION LAYER             |
+|             Services / Use Cases         |
++------------------------------------------+
+                     |
+                     v
++------------------------------------------+
+|                  DOMAIN                  |
+|          Entities / Rules / Events       |
++------------------------------------------+
+                     |
+                     v
++------------------------------------------+
+|              INFRASTRUCTURE              |
+|        PostgreSQL / Storage / Events      |
++------------------------------------------+
 ```
 
-### 4.2. Backend
+### 4.2. API e Backend
 
 O backend é desenvolvido em Python utilizando FastAPI.
 
-É responsável por:
+Sua responsabilidade inclui:
 
-- Processamento das requisições.
-- Aplicação das regras de negócio.
-- Validação dos dados recebidos.
-- Autenticação e autorização.
-- Comunicação com o banco de dados.
-- Publicação e integração de eventos.
-- Disponibilização dos serviços por meio de endpoints REST.
+- Receber e processar requisições HTTP.
+- Validar dados recebidos.
+- Executar os casos de uso do WMS.
+- Aplicar as regras de negócio.
+- Controlar autenticação e autorização.
+- Gerenciar o acesso aos repositórios.
+- Padronizar respostas e erros da aplicação.
 
-### 4.3. Frontend
+A aplicação possui separação entre rotas, serviços, entidades de domínio, configurações e infraestrutura.
 
-O frontend é responsável pela interface de interação com o usuário.
+### 4.3. Application Layer
 
-Desenvolvido utilizando HTML, CSS e JavaScript, permite acessar as funcionalidades disponibilizadas pela API.
+A camada de aplicação concentra os casos de uso do sistema, organizados no serviço `WmsService`.
 
-A comunicação acontece por meio de requisições HTTP, permitindo consultar e executar operações no sistema.
+É responsável por coordenar as operações de:
 
-### 4.4. Infraestrutura
+- Cadastro de produtos.
+- Criação de endereços.
+- Recebimento e conferência.
+- Armazenagem e movimentação.
+- Consulta de estoque.
+- Picking e packing.
+- Expedição.
+- Publicação de eventos.
 
-A infraestrutura utiliza Docker Compose para organizar e executar os serviços necessários ao funcionamento da aplicação.
+### 4.4. Domain Layer
 
-Os principais componentes são:
+A camada de domínio concentra as entidades e regras relacionadas ao funcionamento do WMS.
 
-- API: processamento das operações.
-- Frontend: interface do sistema.
-- PostgreSQL: persistência dos dados.
-- RabbitMQ: comunicação assíncrona entre serviços.
-- RabbitMQ Setup: configuração automática das filas e exchanges.
+Entre os principais componentes estão:
 
----
+- Produtos.
+- Endereços.
+- Recebimentos.
+- Ordens de picking.
+- Ordens de packing.
+- Expedições.
+- Estoque e movimentações.
+- Eventos de domínio.
+- Tratamento de erros de negócio.
 
-## 5. Banco de dados
+### 4.5. Infrastructure Layer
 
-O projeto utiliza PostgreSQL como sistema de gerenciamento de banco de dados relacional.
+A infraestrutura concentra os mecanismos de persistência, integração e comunicação utilizados pela aplicação.
 
-Também foi realizada a integração com o **Neon**, permitindo utilizar uma instância PostgreSQL hospedada na nuvem.
+Atualmente, contempla:
 
-### 5.1. Organização dos schemas
+- Integração com PostgreSQL.
+- Repositório de produtos.
+- Armazenamento em memória para operações ainda não migradas.
+- Estrutura de publicação de eventos em memória.
+- Configuração de integração com RabbitMQ.
 
-A estrutura utiliza separação por schemas, incluindo:
+A integração completa da persistência e da publicação de eventos ainda faz parte da evolução da arquitetura.
 
-- `wms`: organização dos dados relacionados ao domínio WMS.
-- `public`: estrutura complementar do banco de dados.
+## 5. Contrato e endpoints da API
 
-### 5.2. Principais entidades
+A API é desenvolvida com FastAPI e possui contrato OpenAPI, documentando as operações disponibilizadas pelo sistema.
 
-A estrutura contempla os seguintes conjuntos de informações:
-
-| Entidade | Responsabilidade |
-|---|---|
-| Produtos | Cadastro e identificação dos produtos |
-| Estoque | Controle de quantidades disponíveis |
-| Lotes | Controle de entradas e datas dos produtos |
-| Recebimentos | Registro de entrada de mercadorias |
-| Localizações | Endereços de armazenamento |
-| Movimentações | Histórico de entradas, saídas e transferências |
-| Empresas | Cadastro das empresas relacionadas ao sistema |
-| Usuários | Gerenciamento de contas de acesso |
-| Perfis | Controle de permissões dos usuários |
-
-### 5.3. Migrations
-
-O projeto utiliza Alembic para gerenciamento das migrations do banco de dados.
-
-Esse mecanismo permite versionar alterações na estrutura, controlar atualizações e manter a evolução do banco organizada.
-
-Os arquivos SQL também são utilizados como referência para a estrutura e configuração do banco.
-
----
-
-## 6. API e comunicação
-
-A comunicação entre o frontend e o backend acontece por meio de uma API REST desenvolvida com FastAPI.
-
-### 6.1. Endereço da API
+### 5.1. Endereços de acesso
 
 Durante a execução local:
 
 ```text
-http://localhost:8001
+API: http://localhost:8001
+Base URL: http://localhost:8001/api/v1
+Documentação: http://localhost:8001/docs
+Health Check: http://localhost:8001/health
 ```
 
-A documentação interativa disponibilizada pelo FastAPI pode ser acessada em:
+### 5.2. Endpoints de autenticação
 
-```text
-http://localhost:8001/docs
-```
+| Método | Endpoint | Descrição |
+|---|---|---|
+| GET | `/auth/status` | Verificar necessidade de cadastro inicial |
+| POST | `/auth/registrar` | Registrar empresa e administrador |
+| POST | `/auth/login` | Autenticar usuário e gerar JWT |
 
-### 6.2. Autenticação
+### 5.3. Endpoints operacionais
 
-O sistema utiliza JWT (JSON Web Token) para autenticação e controle de acesso.
+As rotas operacionais exigem autenticação.
 
-Após a autenticação, o token é utilizado nas requisições que exigem autorização.
+| Método | Endpoint | Descrição |
+|---|---|---|
+| POST | `/products` | Cadastrar produto |
+| GET | `/products/{id}` | Consultar produto |
+| POST | `/addresses` | Criar endereço |
+| POST | `/receipts` | Registrar recebimento |
+| POST | `/receipts/{id}/conference` | Conferir mercadoria |
+| POST | `/allocations` | Alocar produto |
+| GET | `/inventory` | Consultar estoque |
+| GET | `/inventory/{product_id}` | Consultar estoque por produto |
+| GET | `/inventory/{product_id}/movements` | Consultar movimentações |
+| POST | `/picking` | Criar ordem de picking |
+| POST | `/picking/{id}/pick` | Registrar separação |
+| POST | `/packing` | Criar ordem de packing |
+| POST | `/shipments` | Registrar expedição |
+| GET | `/shipments/{id}` | Consultar expedição |
+
+As rotas operacionais são disponibilizadas sob o prefixo `/api/v1`.
+
+### 5.4. Autenticação
+
+A aplicação utiliza JWT com algoritmo HS256.
+
+Após realizar o login, o cliente recebe um token que deve ser enviado nas requisições protegidas:
 
 ```http
 Authorization: Bearer <token>
 ```
 
-O controle de permissões impede que usuários executem operações incompatíveis com seus respectivos perfis.
+Também existe suporte à autenticação de integrações por API Key, vinculada a uma empresa por meio das variáveis de ambiente.
 
-### 6.3. Comunicação entre componentes
+### 5.5. Tratamento de erros
 
-O fluxo básico de comunicação acontece da seguinte maneira:
+As respostas de erro seguem uma estrutura padronizada, contendo código e mensagem.
 
-1. O usuário realiza uma operação pelo frontend.
-2. O frontend envia uma requisição HTTP.
-3. A API recebe e valida os dados.
-4. As regras de negócio são executadas.
-5. O banco de dados é consultado ou atualizado.
-6. Quando necessário, eventos são publicados no RabbitMQ.
-7. O resultado é retornado ao frontend.
+Exemplo:
 
----
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Descrição do erro"
+}
+```
 
-## 7. Mensageria e eventos
+A API possui tratamento específico para erros de domínio, validações de requisição e erros HTTP.
 
-O projeto utiliza RabbitMQ para comunicação assíncrona entre os módulos da plataforma SIG-Log.
+## 6. Banco de dados e persistência
 
-Essa integração permite que diferentes serviços recebam informações sobre acontecimentos relevantes no WMS sem depender de uma comunicação direta durante toda a operação.
+O projeto utiliza PostgreSQL como banco de dados relacional.
 
-### 7.1. Eventos do sistema
+A configuração local utiliza PostgreSQL 18, executado por meio de container Docker.
 
-O catálogo de eventos contempla:
+### 6.1. Organização dos dados
+
+O banco utiliza separação por schemas, incluindo:
+
+- `public`: informações de empresas, usuários e perfis.
+- `wms`: informações relacionadas às operações do módulo WMS.
+
+### 6.2. Principais estruturas
+
+| Estrutura | Responsabilidade |
+|---|---|
+| Empresa | Cadastro e identificação das empresas |
+| Usuário | Informações e autenticação dos usuários |
+| Perfil | Perfis de acesso |
+| Produto | Cadastro e identificação dos produtos |
+| Estoque | Controle de quantidades armazenadas |
+| Endereço | Localização dos produtos |
+| Recebimento | Registro de entrada de mercadorias |
+| Movimentação | Histórico de alterações no estoque |
+
+### 6.3. Migrations
+
+O projeto possui configuração do Alembic para versionamento e gerenciamento das alterações na estrutura do banco.
+
+Também possui arquivos SQL utilizados como referência para a estrutura do banco:
+
+- `estrutura_neon.sql`
+- `estrutura_neon_atual.sql`
+
+### 6.4. Estado atual da persistência
+
+A integração com PostgreSQL já está implementada para operações de produtos, incluindo cadastro e consulta.
+
+Entretanto, as demais operações do domínio ainda utilizam armazenamento em memória.
+
+Portanto, a persistência completa das operações logísticas ainda é uma etapa de evolução do projeto.
+
+## 7. Eventos e mensageria
+
+O SIG-Log utiliza RabbitMQ como infraestrutura planejada e configurada para comunicação assíncrona entre os módulos da plataforma.
+
+A estrutura de mensageria está definida por meio de arquivos de configuração e contratos de eventos.
+
+### 7.1. Eventos do WMS
+
+Os eventos representam acontecimentos importantes durante as operações logísticas.
 
 | Evento | Descrição |
 |---|---|
-| `MercadoriaRecebida` | Registro de recebimento de mercadorias |
+| `MercadoriaRecebida` | Mercadoria recebida e conferida sem divergências |
 | `ProdutoArmazenado` | Produto alocado em um endereço |
 | `EstoqueAtualizado` | Alteração do saldo de estoque |
 | `PickingCriado` | Criação de uma ordem de separação |
-| `PedidoSeparado` | Conclusão da separação dos produtos |
-| `PedidoEmbalado` | Conclusão do processo de embalagem |
-| `CargaExpedida` | Registro da saída de uma carga |
+| `PedidoSeparado` | Conclusão da separação |
+| `PedidoEmbalado` | Conclusão da embalagem |
+| `CargaExpedida` | Saída de uma carga do Centro de Distribuição |
 
-### 7.2. Estrutura do RabbitMQ
+Os contratos seguem o arquivo `events.schema.json`, enquanto exemplos de mensagens estão disponíveis em `events.examples.json`.
 
-O projeto possui configuração de exchanges, filas, bindings e Dead Letter Queues (DLQ).
+Os eventos possuem campos comuns de identificação e rastreabilidade, como:
+
+- `event`
+- `version`
+- `eventId`
+- `timestamp`
+- `correlationId`
+- `source`
+
+### 7.2. Topologia do RabbitMQ
+
+A configuração está definida no arquivo `rabbitmq-definitions.json`.
 
 O exchange principal de publicação é:
 
@@ -331,121 +399,172 @@ O exchange principal de publicação é:
 siglog.wms.events
 ```
 
-As filas permitem encaminhar os eventos para os módulos responsáveis pelo processamento.
+O sistema possui exchanges do tipo topic e direct, filas duráveis do tipo quorum, bindings e Dead Letter Queues.
 
-| Fila | Módulo consumidor |
+### 7.3. Filas de integração
+
+| Fila | Módulo responsável |
 |---|---|
 | `tracking.wms.events` | Rastreamento |
 | `financeiro.wms.events` | Financeiro |
 | `crm.wms.events` | CRM |
 | `frota.wms.events` | Frota |
+| `wms.pedidos.inbox` | Recebimento de eventos do CRM |
+| `wms.coletas.inbox` | Recebimento de eventos da Frota |
 
-O WMS também possui filas para recebimento de mensagens provenientes de outros módulos:
+### 7.4. Dead Letter Queues
 
-- `wms.pedidos.inbox`
-- `wms.coletas.inbox`
+As filas possuem configuração de Dead Letter Exchange (DLX), permitindo encaminhar mensagens rejeitadas ou não processadas para filas específicas de tratamento.
 
-As mensagens rejeitadas são direcionadas para as respectivas filas de mensagens não processadas, por meio da estrutura DLQ.
-
-### 7.3. Configuração automática
-
-Durante a inicialização do ambiente Docker, o serviço `rabbitmq-setup` importa automaticamente as definições de exchanges, filas e bindings utilizando o arquivo:
+O exchange utilizado é:
 
 ```text
-rabbitmq-definitions.json
+siglog.wms.dlx
 ```
 
----
+### 7.5. Configuração automática
 
-## 8. Tecnologias utilizadas
+O serviço `rabbitmq-setup` é responsável por importar automaticamente a topologia definida no arquivo `rabbitmq-definitions.json`.
+
+A configuração acontece durante a inicialização do ambiente Docker, após a disponibilidade do RabbitMQ.
+
+**Estado atual:** a infraestrutura e os contratos de mensageria estão configurados, mas a aplicação ainda utiliza um publicador de eventos em memória. A publicação efetiva pelo broker e o consumo das filas precisam ser integrados.
+
+## 8. Frontend
+
+O frontend é uma aplicação web desenvolvida com HTML, CSS e JavaScript.
+
+Sua função é disponibilizar uma interface para interação com as operações do WMS.
+
+### 8.1. Interface de autenticação
+
+A aplicação possui:
+
+- Tela de login.
+- Autenticação por e-mail e senha.
+- Tela de primeiro acesso.
+- Cadastro de empresa e administrador.
+- Validação de campos.
+
+### 8.2. Áreas operacionais
+
+A interface apresenta as seguintes áreas de navegação:
+
+- Visão geral.
+- Estoque.
+- Recebimento.
+- Armazenagem.
+- Pedidos e separação.
+- Expedição.
+- Produtos.
+
+### 8.3. Integração com a API
+
+A comunicação entre frontend e backend ocorre por meio de requisições HTTP.
+
+O Nginx é utilizado para servir os arquivos estáticos e encaminhar requisições iniciadas em `/api/` para a API dentro da rede Docker.
+
+A aplicação utiliza o token de autenticação para acessar as rotas protegidas.
+
+As funcionalidades dependem dos endpoints efetivamente disponibilizados pela API, não sendo simuladas como operações reais quando não existe implementação correspondente.
+
+## 9. Tecnologias utilizadas
 
 | Tecnologia | Aplicação |
 |---|---|
-| Python | Linguagem principal do backend |
+| Python 3.12 | Linguagem principal do backend |
 | FastAPI | Desenvolvimento da API REST |
+| Uvicorn | Servidor ASGI |
 | HTML5 | Estrutura do frontend |
 | CSS3 | Estilização da interface |
 | JavaScript | Interatividade e comunicação com a API |
-| PostgreSQL | Banco de dados relacional |
-| Neon | Hospedagem do PostgreSQL |
-| Alembic | Versionamento das migrations |
-| RabbitMQ | Mensageria e integração assíncrona |
-| Docker | Containerização dos serviços |
-| Docker Compose | Orquestração do ambiente |
-| JWT | Autenticação e autorização |
+| PostgreSQL 18 | Banco de dados relacional |
+| psycopg | Conexão com PostgreSQL |
+| SQLAlchemy | Tecnologia de persistência e mapeamento relacional |
+| Alembic | Gerenciamento de migrations |
+| PyJWT | Autenticação baseada em tokens |
+| pwdlib / Argon2 | Hash e verificação de senhas |
+| RabbitMQ 3.13 | Infraestrutura de mensageria |
+| Docker | Containerização |
+| Docker Compose | Orquestração dos serviços |
+| Nginx | Servidor do frontend e proxy reverso |
 | Pytest | Testes automatizados |
+| GitHub Actions | Integração contínua |
 | Git e GitHub | Versionamento e colaboração |
 
----
+## 10. Estrutura do repositório
 
-## 9. Estrutura do repositório
-
-A organização do projeto está dividida entre backend, frontend, documentação, infraestrutura e testes.
+O repositório está organizado em diretórios responsáveis pela aplicação, infraestrutura, interface, testes e documentação.
 
 ```text
 Projeto-WMS-/
 │
 ├── .github/
 │   └── workflows/
+│       └── ci.yml
 │
 ├── alembic/
 │   └── migrations/
 │
 ├── docs/
-│   └── documentação do projeto
 │
 ├── frontend/
-│   ├── arquivos HTML
-│   ├── arquivos CSS
-│   └── arquivos JavaScript
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
 │
 ├── migrations/
 │
 ├── src/
-│   ├── domain/
-│   ├── application/
-│   ├── infrastructure/
 │   ├── api/
-│   └── config/
+│   ├── application/
+│   ├── config/
+│   ├── domain/
+│   └── infrastructure/
+│       └── postgres/
 │
 ├── tests/
 │   ├── unit/
 │   ├── integration/
 │   └── contract/
 │
-├── Dockerfile
-├── docker-compose.yml
-├── docker-compose.local.yml
+├── .dockerignore
 ├── .env.example
+├── .gitignore
+├── Dockerfile
+├── INTEGRACAO-DOCKER.md
+├── Makefile
+├── README.md
 ├── alembic.ini
 ├── criar_admin.py
+├── docker-compose.local.yml
+├── docker-compose.yml
 ├── estrutura_neon.sql
 ├── estrutura_neon_atual.sql
 ├── events.examples.json
 ├── events.schema.json
+├── main.py
 ├── openapi.yaml
+├── pytest.ini
 ├── rabbitmq-definitions.json
-├── requirements.txt
 ├── requirements-dev.txt
-└── README.md
+└── requirements.txt
 ```
 
----
+## 11. Como executar
 
-## 10. Como executar o projeto
+A aplicação utiliza Docker Compose para inicializar os serviços necessários ao ambiente local.
 
-A execução local utiliza Docker e Docker Compose para inicializar os serviços necessários.
-
-### 10.1. Pré-requisitos
-
-Antes de iniciar, é necessário possuir:
+### 11.1. Pré-requisitos
 
 - Git.
 - Docker Desktop.
 - Docker Compose.
-- Acesso ao repositório.
+- Python 3.12 (para execução e testes fora dos containers).
 
-### 10.2. Clonando o repositório
+### 11.2. Clonando o repositório
 
 ```bash
 git clone https://github.com/ViniciusNascimento99/Projeto-WMS-.git
@@ -453,39 +572,95 @@ git clone https://github.com/ViniciusNascimento99/Projeto-WMS-.git
 cd Projeto-WMS-
 ```
 
-### 10.3. Configurando as variáveis de ambiente
+### 11.3. Configurando as variáveis de ambiente
 
-Utilize o arquivo `.env.example` como referência para criar seu arquivo `.env`.
+O repositório disponibiliza o arquivo `.env.example` com as variáveis utilizadas no ambiente local.
 
-Configure as informações necessárias para:
-
-- Banco de dados PostgreSQL.
-- Conexão com RabbitMQ.
-- Chave de autenticação JWT.
-
-Não compartilhe credenciais ou informações sensíveis no repositório.
-
-### 10.4. Inicializando os serviços
-
-Com o Docker Desktop em execução, utilize:
+Crie uma cópia:
 
 ```bash
-docker compose up --build
+cp .env.example .env
 ```
 
-Esse comando realiza a construção das imagens e inicializa os serviços definidos no Docker Compose.
+No Windows PowerShell:
 
-### 10.5. Serviços e portas
+```powershell
+Copy-Item .env.example .env
+```
+
+As principais variáveis são:
+
+| Variável | Descrição |
+|---|---|
+| `POSTGRES_USER` | Usuário do PostgreSQL |
+| `POSTGRES_PASSWORD` | Senha do PostgreSQL |
+| `POSTGRES_DB` | Banco de dados |
+| `RABBITMQ_USER` | Usuário do RabbitMQ |
+| `RABBITMQ_PASSWORD` | Senha do RabbitMQ |
+| `JWT_SECRET` | Segredo utilizado na assinatura dos tokens |
+| `INTEGRATION_API_KEY` | Chave de autenticação de integrações |
+| `INTEGRATION_EMPRESA_ID` | Empresa associada à integração |
+
+Os valores padrão do arquivo de exemplo são destinados exclusivamente ao desenvolvimento local.
+
+### 11.4. Validando a configuração
+
+Antes de inicializar os serviços:
+
+```bash
+docker compose config --quiet
+```
+
+### 11.5. Inicializando a aplicação
+
+Execute:
+
+```bash
+docker compose up -d --build
+```
+
+O Docker Compose inicializa:
+
+- API.
+- Frontend.
+- PostgreSQL.
+- RabbitMQ.
+- RabbitMQ Setup.
+
+O serviço de configuração do RabbitMQ importa automaticamente as definições de exchanges, filas e bindings.
+
+### 11.6. Endereços de acesso
 
 | Serviço | Endereço |
 |---|---|
 | Frontend | http://localhost:8080 |
 | API | http://localhost:8001 |
-| Documentação da API | http://localhost:8001/docs |
+| Documentação FastAPI | http://localhost:8001/docs |
+| Health Check | http://localhost:8001/health |
 | RabbitMQ Management | http://localhost:15672 |
 | PostgreSQL | localhost:5432 |
 
-### 10.6. Encerrando os serviços
+### 11.7. Visualizando os logs
+
+Para acompanhar todos os serviços:
+
+```bash
+docker compose logs -f
+```
+
+Para acompanhar somente a API:
+
+```bash
+docker compose logs -f api
+```
+
+Para acompanhar o RabbitMQ:
+
+```bash
+docker compose logs -f rabbitmq
+```
+
+### 11.8. Encerrando a aplicação
 
 Para interromper os containers:
 
@@ -493,75 +668,112 @@ Para interromper os containers:
 docker compose down
 ```
 
-Para interromper e remover também os volumes persistentes:
+Para interromper e remover também os volumes:
 
 ```bash
 docker compose down -v
 ```
 
-**Atenção:** o segundo comando remove os volumes e pode apagar os dados armazenados localmente no PostgreSQL e RabbitMQ.
+**Atenção:** a remoção dos volumes pode apagar os dados persistidos localmente no PostgreSQL e RabbitMQ.
 
----
+## 12. Testes e integração contínua
 
-## 11. Testes e validações
+O projeto utiliza Pytest para execução dos testes automatizados.
 
-O projeto possui estrutura destinada à realização de testes e validações dos componentes da aplicação.
+A configuração está definida no arquivo `pytest.ini`, que identifica o diretório de testes e configura o caminho de importação da aplicação.
 
-O Pytest é utilizado como ferramenta de testes automatizados.
+### 12.1. Executando os testes
 
-A organização contempla:
+Com as dependências de desenvolvimento instaladas:
+
+```bash
+pip install -r requirements.txt
+pip install -r requirements-dev.txt
+```
+
+Execute:
+
+```bash
+python -m pytest -v
+```
+
+### 12.2. Organização dos testes
 
 | Categoria | Objetivo |
 |---|---|
-| Unitários | Validar componentes e regras individualmente |
+| Unitários | Validar componentes e regras de negócio individualmente |
 | Integração | Verificar a comunicação entre os componentes |
-| Contrato | Validar contratos e estruturas de comunicação |
+| Contrato | Validar os contratos e estruturas de comunicação |
 
-Também fazem parte do projeto os arquivos de definição e exemplos de eventos, utilizados para validar a estrutura das mensagens trocadas entre os módulos.
+### 12.3. GitHub Actions
 
-Para executar os testes automatizados:
+O projeto possui pipeline de integração contínua configurado em:
 
-```bash
-pytest
+```text
+.github/workflows/ci.yml
 ```
 
----
+O workflow é executado em eventos de push e pull request nas branches configuradas.
 
-## 12. Roadmap
+As etapas incluem:
 
-O roadmap apresenta a evolução do SIG-Log WMS, destacando as funcionalidades já desenvolvidas e os próximos objetivos de melhoria.
+1. Checkout do repositório.
+2. Configuração do Python 3.12.
+3. Instalação das dependências.
+4. Instalação das dependências de desenvolvimento.
+5. Execução dos testes automatizados com Pytest.
+
+## 13. Status e roadmap
+
+O roadmap apresenta a evolução do SIG-Log WMS, separando os componentes já desenvolvidos das etapas que ainda precisam ser concluídas.
 
 ### Concluído
 
-- [x] Estrutura inicial do projeto.
-- [x] Organização da arquitetura da aplicação.
+- [x] Definição do escopo funcional do WMS.
+- [x] Organização da arquitetura em camadas.
+- [x] Estruturação dos domínios e casos de uso.
 - [x] Desenvolvimento da API com FastAPI.
+- [x] Implementação das rotas operacionais.
+- [x] Implementação do cadastro e consulta de produtos.
+- [x] Implementação de recebimento e conferência.
+- [x] Implementação de endereçamento e alocação.
+- [x] Implementação de consultas de estoque.
+- [x] Implementação de histórico de movimentações.
+- [x] Implementação de picking e packing.
+- [x] Implementação de expedição.
+- [x] Implementação de autenticação JWT.
+- [x] Cadastro inicial de empresa e administrador.
+- [x] Autenticação de integrações por API Key.
 - [x] Desenvolvimento da interface frontend.
-- [x] Integração entre frontend e backend.
-- [x] Integração com PostgreSQL.
-- [x] Integração com banco de dados Neon.
-- [x] Organização dos schemas do banco de dados.
-- [x] Versionamento de estrutura com Alembic.
-- [x] Implementação da autenticação JWT.
-- [x] Implementação do controle de acesso.
-- [x] Integração com RabbitMQ.
-- [x] Configuração de exchanges e filas.
-- [x] Estrutura de eventos para integração entre módulos.
-- [x] Containerização da aplicação com Docker.
-- [x] Orquestração dos serviços com Docker Compose.
-- [x] Organização da documentação técnica.
+- [x] Integração do frontend com a API.
+- [x] Configuração do PostgreSQL.
+- [x] Implementação do repositório PostgreSQL para produtos.
+- [x] Configuração do Alembic.
+- [x] Definição dos contratos OpenAPI.
+- [x] Definição do schema e exemplos de eventos.
+- [x] Configuração da topologia do RabbitMQ.
+- [x] Configuração automática de exchanges e filas.
+- [x] Containerização com Docker.
+- [x] Orquestração com Docker Compose.
+- [x] Configuração de integração contínua com GitHub Actions.
 
-### Melhorias futuras
+### Em andamento e melhorias futuras
 
-- [ ] Ampliar a cobertura de testes automatizados.
-- [ ] Aprimorar o tratamento de erros e monitoramento.
-- [ ] Evoluir os mecanismos de observabilidade.
-- [ ] Implementar métricas e acompanhamento de desempenho.
-- [ ] Aprimorar a integração com os demais módulos da plataforma SIG-Log.
-- [ ] Evoluir os processos de picking, packing e expedição.
+- [ ] Migrar a persistência das demais operações para PostgreSQL.
+- [ ] Implementar o publicador de eventos integrado ao RabbitMQ.
+- [ ] Implementar o consumo das filas de entrada do WMS.
+- [ ] Completar a integração entre os módulos da plataforma SIG-Log.
+- [ ] Ampliar e consolidar os testes unitários, de integração e de contrato.
+- [ ] Aprimorar o controle transacional das operações de estoque.
+- [ ] Evoluir os mecanismos de auditoria e rastreabilidade.
+- [ ] Implementar monitoramento e observabilidade.
 - [ ] Realizar testes de carga e desempenho.
-- [ ] Preparar a aplicação para implantação em ambiente de produção.
+- [ ] Aprimorar a segurança e a preparação para produção.
+- [ ] Finalizar a documentação técnica e os relatórios de arquitetura.
+- [ ] Preparar a release estável 1.0.0.
 
 ---
 
-**SIG-Log WMS — Sistema de Gestão de Estoque e Centro de Distribuição.**
+**SIG-Log WMS — Gestão de Estoque e Centro de Distribuição.**
+
+Projeto acadêmico desenvolvido pela Squad 01 para a disciplina de Análise de Sistemas II.
