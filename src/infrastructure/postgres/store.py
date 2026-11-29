@@ -8,7 +8,7 @@ Os produtos são sincronizados temporariamente nas tabelas legada
 (public.products) e nova (wms.produto).
 """
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.domain.models import (
@@ -43,8 +43,9 @@ from src.infrastructure.models import (
 class PostgresStore:
     """Armazenamento PostgreSQL compatível com o WmsService."""
 
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, empresa_id: str):
         self.session = session
+        self.empresa_id = str(empresa_id)
 
         self.products = {}
         self.product_company_ids = {}
@@ -60,32 +61,26 @@ class PostgresStore:
     def _load(self) -> None:
         """Carrega os registros existentes para as entidades de domínio."""
 
-        # Produtos legados.
-        for model in self.session.scalars(select(ProductModel)):
-            self.products[model.id] = Product(
-                id=model.id,
+        # Carrega somente produtos da empresa autenticada.
+        company_products = self.session.scalars(
+            select(WmsProductModel).where(
+                WmsProductModel.company_id == self.empresa_id
+            )
+        )
+
+        for model in company_products:
+            product_id = str(model.id)
+
+            self.product_company_ids[product_id] = self.empresa_id
+
+            self.products[product_id] = Product(
+                id=product_id,
                 sku=model.sku,
                 description=model.description,
                 unit=model.unit,
             )
 
-        # Produtos da nova estrutura WMS.
-        # Preserva o UUID e a empresa já associados ao produto.
-        for model in self.session.scalars(select(WmsProductModel)):
-            self.product_company_ids[str(model.id)] = str(
-                model.company_id
-            )
-
-            self.products.setdefault(
-                model.id,
-                Product(
-                    id=str(model.id),
-                    sku=model.sku,
-                    description=model.description,
-                    unit=model.unit,
-                ),
-            )
-
+        # Endereços.
         for model in self.session.scalars(select(AddressModel)):
             self.addresses[model.code] = Address(
                 code=model.code,
@@ -96,6 +91,7 @@ class PostgresStore:
                 active=model.active,
             )
 
+        # Recebimentos.
         for model in self.session.scalars(select(ReceiptModel)):
             self.receipts[model.id] = Receipt(
                 id=model.id,
@@ -112,14 +108,17 @@ class PostgresStore:
                 ],
             )
 
+        # Saldos de estoque.
         for model in self.session.scalars(select(StockBalanceModel)):
             key = (model.product_id, model.address_code)
             self.inventory._balance[key] = model.quantity
             self.inventory._reserved[key] = model.reserved_quantity
 
+        # Produtos aguardando armazenagem.
         for model in self.session.scalars(select(AwaitingStorageModel)):
             self.inventory._awaiting[model.product_id] = model.quantity
 
+        # Movimentações.
         for model in self.session.scalars(select(InventoryMovementModel)):
             self.inventory.movements.append(
                 Movement(
@@ -132,6 +131,7 @@ class PostgresStore:
                 )
             )
 
+        # Separações.
         for model in self.session.scalars(select(PickingOrderModel)):
             self.pickings[model.id] = PickingOrder(
                 id=model.id,
@@ -148,6 +148,7 @@ class PostgresStore:
                 ],
             )
 
+        # Embalagens.
         for model in self.session.scalars(select(PackingOrderModel)):
             self.packings[model.order_id] = PackingOrder(
                 id=model.id,
@@ -157,6 +158,7 @@ class PostgresStore:
                 shipped=model.shipped,
             )
 
+        # Expedições.
         for model in self.session.scalars(select(ShipmentModel)):
             self.shipments[model.shipment_id] = Shipment(
                 shipment_id=model.shipment_id,
@@ -167,55 +169,74 @@ class PostgresStore:
             )
 
     # ---------------------------------------------------------
-    # Empresa
+    # Empresa e produtos
     # ---------------------------------------------------------
 
-    def _get_active_company_id(self) -> str:
-        """Retorna o ID da única empresa ativa cadastrada."""
+    def _belongs_to_company(self, product_id: str) -> bool:
+        """Verifica se o produto pertence à empresa da requisição."""
 
-        company_ids = self.session.execute(
-            text(
-                """
-                SELECT id
-                FROM public.empresa
-                WHERE status = 'ATIVA'
-                """
-            )
-        ).scalars().all()
-
-        if not company_ids:
-            raise RuntimeError(
-                "Não existe empresa ativa cadastrada em public.empresa."
-            )
-
-        if len(company_ids) > 1:
-            raise RuntimeError(
-                "Existe mais de uma empresa ativa. "
-                "Não foi possível determinar a empresa do produto."
-            )
-
-        return str(company_ids[0])
-
-    # ---------------------------------------------------------
-    # Produtos e endereços
-    # ---------------------------------------------------------
-
-    def has_sku(self, sku: str) -> bool:
-        """Verifica se já existe um produto com o SKU informado."""
-        return any(
-            product.sku == sku
-            for product in self.products.values()
+        return (
+            self.product_company_ids.get(str(product_id))
+            == self.empresa_id
         )
 
+    def has_sku(self, sku: str) -> bool:
+        """Verifica SKU na tabela legada, que possui unicidade global."""
+
+        return self.session.scalar(
+            select(ProductModel.id)
+            .where(ProductModel.sku == sku)
+            .limit(1)
+        ) is not None
+
     def has_product_id(self, product_id: str) -> bool:
-        """Verifica se existe um produto com o ID informado."""
-        return product_id in self.products
+        """Verifica se existe produto da empresa atual."""
+
+        return (
+            str(product_id) in self.products
+            and self._belongs_to_company(product_id)
+        )
 
     def save_product(self, product: Product) -> None:
-        self.products[product.id] = product
+        """Salva produto associado à empresa autenticada."""
+
+        product_id = str(product.id)
+
+        existing_company_id = self.product_company_ids.get(product_id)
+
+        if (
+            existing_company_id is not None
+            and existing_company_id != self.empresa_id
+        ):
+            raise ValueError(
+                "Não é permitido alterar produto de outra empresa."
+            )
+
+        self.products[product_id] = product
+        self.product_company_ids[product_id] = self.empresa_id
 
     def get_product(self, product_id: str):
+        """Retorna somente produtos pertencentes à empresa atual."""
+
+        product_id = str(product_id)
+
+        if not self._belongs_to_company(product_id):
+            return None
+
         return self.products.get(product_id)
+
+    def list_products(self):
+        """Lista somente os produtos da empresa atual."""
+
+        return [
+            product
+            for product in self.products.values()
+            if self._belongs_to_company(product.id)
+        ]
+
+    # ---------------------------------------------------------
+    # Endereços
+    # ---------------------------------------------------------
 
     def save_address(self, address: Address) -> None:
         self.addresses[address.code] = address
@@ -233,56 +254,39 @@ class PostgresStore:
     def flush(self) -> None:
         """Sincroniza as entidades de domínio com as tabelas SQL."""
 
-        # Busca a empresa ativa somente quando existe produto
-        # que ainda não possui empresa associada na tabela WMS.
-        missing_company = any(
-            product.id not in self.product_company_ids
-            for product in self.products.values()
-        )
-
-        active_company_id = (
-            self._get_active_company_id()
-            if missing_company
-            else None
-        )
-
+        # Produtos: somente da empresa autenticada.
         for product in self.products.values():
-            # Mantém compatibilidade com a estrutura legada.
+            product_id = str(product.id)
+            company_id = self.product_company_ids.get(product_id)
+
+            if company_id != self.empresa_id:
+                raise ValueError(
+                    f"Produto {product_id} não pertence à empresa "
+                    "autenticada nesta requisição."
+                )
+
+            # Mantém compatibilidade com a tabela legada.
             self.session.merge(
                 ProductModel(
-                    id=product.id,
+                    id=product_id,
                     sku=product.sku,
                     description=product.description,
                     unit=product.unit,
                 )
             )
 
-            # Preserva a empresa existente ou utiliza a empresa ativa
-            # para os produtos que ainda não possuem associação.
-            company_id = self.product_company_ids.get(
-                product.id,
-                active_company_id,
-            )
-
-            if company_id is None:
-                raise RuntimeError(
-                    f"Não foi possível identificar a empresa "
-                    f"do produto {product.sku}."
-                )
-
-            # Grava o mesmo produto na nova estrutura WMS.
-            # Os demais campos operacionais utilizam os defaults
-            # definidos no próprio PostgreSQL.
+            # Persiste na estrutura WMS com a empresa autenticada.
             self.session.merge(
                 WmsProductModel(
-                    id=product.id,
+                    id=product_id,
                     sku=product.sku,
                     description=product.description,
                     unit=product.unit,
-                    company_id=company_id,
+                    company_id=self.empresa_id,
                 )
             )
 
+        # Endereços.
         for address in self.addresses.values():
             self.session.merge(
                 AddressModel(
@@ -295,6 +299,7 @@ class PostgresStore:
                 )
             )
 
+        # Recebimentos.
         for receipt in self.receipts.values():
             self.session.merge(
                 ReceiptModel(
@@ -314,6 +319,7 @@ class PostgresStore:
                 )
             )
 
+        # Saldos de estoque.
         for (product_id, address_code), quantity in (
             self.inventory._balance.items()
         ):
@@ -328,6 +334,7 @@ class PostgresStore:
                 )
             )
 
+        # Produtos aguardando armazenagem.
         for product_id, quantity in self.inventory._awaiting.items():
             self.session.merge(
                 AwaitingStorageModel(
@@ -336,6 +343,7 @@ class PostgresStore:
                 )
             )
 
+        # Movimentações.
         for movement in self.inventory.movements:
             self.session.merge(
                 InventoryMovementModel(
@@ -348,6 +356,7 @@ class PostgresStore:
                 )
             )
 
+        # Separações.
         for picking in self.pickings.values():
             self.session.merge(
                 PickingOrderModel(
@@ -367,6 +376,7 @@ class PostgresStore:
                 )
             )
 
+        # Embalagens.
         for packing in self.packings.values():
             self.session.merge(
                 PackingOrderModel(
@@ -378,6 +388,7 @@ class PostgresStore:
                 )
             )
 
+        # Expedições.
         for shipment in self.shipments.values():
             self.session.merge(
                 ShipmentModel(

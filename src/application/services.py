@@ -76,9 +76,10 @@ def _shipment_dto(s: Shipment) -> dict:
 
 
 class WmsService:
-    def __init__(self, store, publisher):
+    def __init__(self, store, publisher, product_repository=None):
         self.store = store
         self.publisher = publisher
+        self.product_repository = product_repository
 
     def _emit(self, name: str, correlation_id: str, **fields) -> None:
         self.publisher.publish(make_event(name, correlation_id, **fields))
@@ -113,8 +114,13 @@ class WmsService:
         )
 
     # ----------------------------------------------------------- Produtos
+    def create_product(
+        self, sku: str, description: str, unit: str, empresa_id: str | None = None
+    ) -> dict:
+        # Repositório dedicado de produtos (psycopg), quando configurado.
+        if self.product_repository is not None:
+            return self.product_repository.create(sku, description, unit, empresa_id)
 
-    def create_product(self, sku: str, description: str, unit: str) -> dict:
         if self.store.has_sku(sku):
             raise DomainError(
                 "SKU_ALREADY_EXISTS",
@@ -129,18 +135,37 @@ class WmsService:
         )
 
         self.store.save_product(product)
+
+        # PostgresStore: grava o produto na empresa do usuário autenticado.
+        if empresa_id and hasattr(self.store, "product_company_ids"):
+            self.store.product_company_ids[product.id] = str(empresa_id)
+
         return asdict(product)
 
-    def list_products(self) -> list[dict]:
-        """Retorna todos os produtos cadastrados."""
+    def _visible_to(self, product, empresa_id) -> bool:
+        """Produto sem dono conhecido (memória ou legado) é visível; com dono, só para a empresa dele."""
+        owners = getattr(self.store, "product_company_ids", None)
+        if not empresa_id or owners is None:
+            return True
+        return owners.get(str(product.id), str(empresa_id)) == str(empresa_id)
+
+    def list_products(self, empresa_id: str | None = None) -> list[dict]:
+        """Retorna os produtos cadastrados (da empresa, quando informada)."""
         return [
             asdict(product)
             for product in sorted(
-                self.store.products.values(),
+                (p for p in self.store.products.values() if self._visible_to(p, empresa_id)),
                 key=lambda item: (item.description.lower(), item.sku.lower()),
             )
         ]
-    def get_product(self, product_id: str) -> dict:
+
+    def get_product(self, product_id: str, empresa_id: str | None = None) -> dict:
+        if self.product_repository is not None:
+            product = self.product_repository.get_by_id(product_id, empresa_id)
+            if product is None:
+                raise not_found("PRODUCT_NOT_FOUND", "Product not found")
+            return product
+
         product = self.store.get_product(product_id)
 
         if product is None:
@@ -149,7 +174,7 @@ class WmsService:
                     product = item
                     break
 
-        if product is None:
+        if product is None or not self._visible_to(product, empresa_id):
             raise not_found("PRODUCT_NOT_FOUND", "Product not found")
 
         return asdict(product)

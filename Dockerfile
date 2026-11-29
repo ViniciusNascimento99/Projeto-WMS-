@@ -14,6 +14,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Código da aplicação
 COPY main.py .
 COPY src ./src
+COPY alembic.ini .
+COPY migrations ./migrations
 
 # Configuração e arquivos de migração do Alembic
 COPY alembic.ini .

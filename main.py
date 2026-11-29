@@ -1,5 +1,4 @@
-
-from fastapi import FastAPI, Request, Depends
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -109,3 +108,4 @@ for router in (
         prefix="/api/v1",
         dependencies=[Depends(require_auth)],
     )
+

@@ -62,6 +62,27 @@
 
       <p class="login-note">Acesso protegido por autenticação e senha criptografada.</p>
       <div id="login-error" class="error-text"></div>
+
+      <div id="register-box" class="hidden">
+        <h3>Primeiro acesso</h3>
+        <p class="muted">Nenhum usuário cadastrado ainda. Crie a empresa e o administrador.</p>
+        <form id="register-form">
+        <label for="reg-razao">Razão social</label>
+        <input id="reg-razao" required>
+        <label for="reg-cnpj">CNPJ</label>
+        <input id="reg-cnpj" inputmode="numeric" placeholder="somente números" required>
+        <label for="reg-nome">Seu nome</label>
+        <input id="reg-nome" required>
+        <label for="reg-email">E-mail</label>
+        <input id="reg-email" type="email" autocomplete="username" required>
+        <label for="reg-senha">Senha (mín. 8 caracteres)</label>
+        <input id="reg-senha" type="password" minlength="8" autocomplete="new-password" required>
+        <button class="btn primary full" type="submit">Criar administrador <span>→</span>
+        </button>
+        </form>
+        <div id="register-error" class="error-text">
+        </div>
+        </div>
     </div>
   </section>
 </div>
