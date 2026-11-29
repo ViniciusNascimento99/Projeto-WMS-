@@ -8,5 +8,6 @@ __pycache__/
 .coverage
 htmlcov/
 wms_antigo.sql
-pgdata-backup.tar.gz*.bak
+pgdata-backup.tar.gz
+*.bak
 *.backup
