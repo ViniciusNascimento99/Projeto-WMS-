@@ -1,3 +1,4 @@
+import os
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -27,9 +28,17 @@ app = FastAPI(
 )
 
 
+# Origens autorizadas a chamar a API pelo navegador (separadas por vírgula).
+# Em produção inclua o endereço do frontend, ex.: https://siglog-wms.<conta>.workers.dev
+CORS_ORIGINS = [
+    origem.strip()
+    for origem in os.getenv("CORS_ORIGINS", "http://localhost:8080").split(",")
+    if origem.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8080"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

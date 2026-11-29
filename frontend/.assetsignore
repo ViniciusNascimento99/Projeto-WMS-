@@ -1,0 +1,7 @@
+Dockerfile
+nginx.conf
+.assetsignore
+*.bak
+*.backup
+*.ps1
+*_referencia.*
