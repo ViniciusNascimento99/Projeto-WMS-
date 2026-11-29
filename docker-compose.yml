@@ -1,4 +1,5 @@
-# Ambiente local do SIG-Log WMS: API + RabbitMQ + Front-end (+ PostgreSQL opcional).
+
+# Ambiente local do SIG-Log WMS: API + RabbitMQ + Front-end + PostgreSQL.
 
 name: siglog-wms
 
@@ -13,12 +14,15 @@ services:
       DATABASE_URL: "postgresql://${POSTGRES_USER:-wms}:${POSTGRES_PASSWORD:-wms_dev}@postgres:5432/${POSTGRES_DB:-wms}"
       RABBITMQ_URL: "amqp://${RABBITMQ_USER:-wms}:${RABBITMQ_PASSWORD:-wms_dev}@rabbitmq:5672/"
       JWT_SECRET: "${JWT_SECRET:-}"
+      INTEGRATION_API_KEY: "${INTEGRATION_API_KEY:-}"
+      INTEGRATION_EMPRESA_ID: "${INTEGRATION_EMPRESA_ID:-}"
       WMS_STORAGE: "postgres"
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq-setup:
         condition: service_completed_successfully
+    restart: unless-stopped
 
   frontend:
     build: ./frontend
@@ -28,7 +32,6 @@ services:
       - api
     restart: unless-stopped
 
-  # PostgreSQL opcional
   postgres:
     image: postgres:18-alpine
     environment:
@@ -44,6 +47,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
   rabbitmq:
     image: rabbitmq:3.13-management
@@ -60,8 +64,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
-  # Importa exchanges, filas e bindings após o RabbitMQ estar disponível.
   rabbitmq-setup:
     image: curlimages/curl:8.10.1
     depends_on:
