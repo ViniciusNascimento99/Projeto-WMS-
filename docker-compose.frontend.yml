@@ -1,0 +1,11 @@
+# Mesclar este serviço à seção `services` do docker-compose.yml existente.
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
